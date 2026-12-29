@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hika</title>
+<link rel="icon" type="image/png" href="/icon.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="enter">
+<canvas id="backdrop" aria-hidden="true" hidden></canvas>
+<div class="frame">
+  <nav id="rail" aria-label="Main">
+    <button id="tovoice" type="button" aria-label="Voice mode" title="Voice mode" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg></button>
+    <button id="tochat" type="button" aria-label="Chat mode" title="Chat mode" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></button>
+    <button id="new" type="button" aria-label="New chat" title="New chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button id="towidgets" type="button" aria-label="Widgets" title="Widgets"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><path d="M16.5 13.5v6M13.5 16.5h6"/></svg></button>
+    <button id="tothemes" type="button" aria-label="Themes" title="Themes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.6 0 2-1 1.600-2.200-.5-1.500.4-2.800 2-2.800H18a3 3 0 0 0 3-3c0-5.500-4-10-9-10z"/><circle cx="8" cy="10" r="1"/><circle cx="12.500" cy="7.500" r="1"/><circle cx="16.500" cy="10.500" r="1"/></svg></button>
+    <button id="topictures" type="button" aria-label="Make pictures" title="Make pictures"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="15" height="14" rx="2"/><path d="M3 16l4.500-4 3.500 3 2.500-2 4.500 4M20.500 2v5M18 4.500h5"/><circle cx="12.500" cy="9.500" r="1.200"/></svg></button>
+    <button id="tobeats" type="button" aria-label="Beat maker" title="Beat maker"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="16.500" cy="16" r="2.500"/></svg></button>
+    <button id="topixels" type="button" aria-label="Pixel art" title="Pixel art"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4v-4H4zM8 16h4v-4H8zM12 12h4V8h-4zM16 8h4V4h-4z"/></svg></button>
+    <button id="toquiet" type="button" aria-label="Relax" title="Relax"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 15a4 4 0 0 1 .500-8 5.500 5.500 0 0 1 10.300 1.500A3.300 3.300 0 0 1 17.500 15M8 18l-1 3M12.500 17l-1 3M17 18l-1 3"/></svg></button>
+    <button id="thread" type="button" aria-label="Thread" title="Thread" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M7 5v4a3 3 0 0 0 3 3h4a3 3 0 0 0 3-3V5"/></svg></button>
+    <button id="details" type="button" aria-label="Show widgets" title="Show widgets" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+    <button id="openvoices" type="button" aria-label="Voices" title="Voices"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.300 2.700-6 6-6s6 2.700 6 6M16.500 5.500a4 4 0 0 1 0 5M19 3a7.500 7.500 0 0 1 0 10"/></svg></button>
+    <button id="openhika" type="button" aria-label="Hika" title="Hika" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11V4l4.500 3.200a9 9 0 0 1 5 0L19 4v7a7.500 7.500 0 1 1-14 0z"/><path d="M9 12.500v1M15 12.500v1M10.500 16.300c1 .7 2 .7 3 0"/></svg></button>
+    <button id="opensettings" type="button" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+  </nav>
+  <div class="stage">
+<header>
+  <img id="logo" src="/icon.png" alt="" width="30" height="30">
+  <h1 id="name">Hika</h1>
+  <div id="chips" role="group" aria-label="What is connected">
+    <span class="chip on"><i></i><span id="where">Starting</span></span>
+    <span class="chip" id="chipvoice"><i></i>Voice</span>
+    <span class="chip" id="chipmusic"><i></i><span id="chipplayer">Music</span></span>
+    <span class="chip" id="chipweather"><i></i>Weather</span>
+    <span class="chip" id="chiphands"><i></i>Hand control</span>
+  </div>
+  <button id="camera" type="button" hidden>Camera on. Stop</button>
+  <button id="me" type="button" aria-label="Your profile"><span id="meface" class="face-pic"></span><span id="mename"></span></button>
+  <button id="mode" type="button">Switch to chat mode</button>
+</header>
+
+<div class="columns">
+  <aside class="side" id="left">
+    <section data-widget="stats">
+      <h2>This computer</h2>
+      <div id="stats"></div>
+    </section>
+    <section id="handbox" data-widget="hands" hidden>
+      <h2>Hand control</h2>
+      <button id="hands" type="button" aria-pressed="false">Turn on</button>
+      <span id="handstate" role="status"></span>
+    </section>
+  </aside>
+
+  <main>
+    <div class="top">
+      <button id="orb" type="button" aria-label="Talk"><canvas id="orbcanvas" width="338" height="338"></canvas></button>
+      <p id="voicestate" role="status"></p>
+    </div>
+    <div id="log" aria-live="polite">
+      <h2 id="greeting">Hello</h2>
+    </div>
+    <form id="form">
+      <textarea id="input" rows="1" aria-label="Message" autofocus></textarea>
+      <button id="hush" type="button" hidden>Stop voice</button>
+      <button id="mic" type="button" hidden>Mic</button>
+      <button id="talk" type="button" hidden>Talk</button>
+      <button id="type" type="button">Type instead</button>
+      <button id="send" class="main">Send</button>
+    </form>
+  </main>
+
+  <aside class="side" id="right">
+    <section id="player" data-widget="music" aria-label="Music player">
+      <h2>Now playing</h2>
+      <div id="cover"><img id="art" alt="" hidden></div>
+      <b id="song">Nothing playing</b>
+      <span id="artist">Play a song or video in any app</span>
+      <div id="progress" hidden>
+        <i></i>
+        <span id="position"></span><span id="length"></span>
+      </div>
+      <div class="row" id="songbuttons" hidden>
+        <button type="button" data-media="Previous">Back</button>
+        <button type="button" data-media="PlayPause" id="playpause" class="main">Play</button>
+        <button type="button" data-media="Next">Next</button>
+      </div>
+    </section>
+    <section aria-label="Date and weather" data-widget="clock">
+      <b id="time"></b>
+      <span id="date"></span>
+      <span id="weather"></span>
+    </section>
+    <section data-widget="todos">
+      <h2>To-do</h2>
+      <ul id="todos"></ul>
+      <input id="newtodo" type="text" placeholder="Add a to-do" aria-label="Add a to-do" maxlength="120">
+    </section>
+  </aside>
+</div>
+  </div>
+</div>
+
+<div id="shelf" hidden>
+  <section data-widget="reminders">
+    <h2>Reminders</h2>
+    <ul id="coming"></ul>
+  </section>
+  <section data-widget="calendar">
+    <h2 id="month">Calendar</h2>
+    <div id="days"></div>
+  </section>
+  <section data-widget="notes">
+    <h2>Notes</h2>
+    <textarea id="notes" rows="5" aria-label="Notes" placeholder="Write anything"></textarea>
+  </section>
+  <section data-widget="forecast">
+    <h2>Next days</h2>
+    <ul id="forecast" class="lines"></ul>
+    <button id="forecastcity" type="button" hidden>Choose your city</button>
+  </section>
+  <section data-widget="focus">
+    <h2>Focus timer</h2>
+    <b id="focustime" role="timer">25:00</b>
+    <span id="focusnote" role="status"></span>
+    <div class="row small" id="focuslengths" role="group" aria-label="Minutes">
+      <button type="button" value="5">5</button><button type="button" value="15">15</button><button type="button" value="25">25</button><button type="button" value="50">50</button>
+    </div>
+    <div class="row small">
+      <button id="focusgo" class="main" type="button">Start</button>
+      <button id="focusreset" type="button">Reset</button>
+    </div>
+  </section>
+  <section data-widget="launch">
+    <h2>Quick open</h2>
+    <div id="launch" class="tiles"></div>
+    <input id="newapp" type="text" placeholder="Add an app" aria-label="Add an app to Quick open" maxlength="40">
+  </section>
+  <section data-widget="radio">
+    <h2>Radio</h2>
+    <div id="stations" class="tiles"></div>
+  </section>
+  <section data-widget="network">
+    <h2>Internet speed</h2>
+    <ul class="lines"><li><span>Download</span><b id="netdown">–</b></li><li><span>Upload</span><b id="netup">–</b></li></ul>
+    <canvas id="netgraph" width="480" height="96" aria-hidden="true"></canvas>
+    <span id="nettotal"></span>
+  </section>
+  <section data-widget="busy">
+    <h2>Using the most memory</h2>
+    <ul id="busy" class="lines"></ul>
+  </section>
+  <section data-widget="world">
+    <h2>World clock</h2>
+    <ul id="world" class="lines"></ul>
+    <input id="newzone" type="text" list="zones" placeholder="Add a city" aria-label="Add a city to the world clock" maxlength="40">
+    <datalist id="zones"></datalist>
+    <span id="zonenote" role="status"></span>
+  </section>
+  <section data-widget="countdown">
+    <h2>Countdown</h2>
+    <ul id="countdowns" class="lines"></ul>
+    <form id="newcount" class="mini">
+      <input id="countname" type="text" placeholder="What for" aria-label="What to count down to" maxlength="40" required>
+      <input id="countday" type="date" aria-label="Day" required>
+      <button>Add</button>
+    </form>
+  </section>
+  <section data-widget="water">
+    <h2>Water today</h2>
+    <div id="glasses" role="group" aria-label="Glasses of water"></div>
+    <span id="waternote" role="status"></span>
+  </section>
+  <section data-widget="sound">
+    <h2>Volume</h2>
+    <div class="slide">
+      <input id="volume" type="range" min="0" max="100" step="1" aria-label="Volume">
+      <b id="volumenow">–</b>
+      <button id="muted" type="button" aria-pressed="false">Mute</button>
+    </div>
+  </section>
+  <section data-widget="calc">
+    <h2>Calculator</h2>
+    <input id="sum" type="text" inputmode="decimal" placeholder="12 × 7 + 5" aria-label="Sum" autocomplete="off" maxlength="80">
+    <b id="answer" role="status"></b>
+    <div id="keys" role="group" aria-label="Calculator keys"></div>
+  </section>
+  <section data-widget="money">
+    <h2>Money converter</h2>
+    <div class="money">
+      <input id="amount" type="text" inputmode="decimal" value="1" aria-label="Amount" maxlength="15">
+      <select id="moneyfrom" aria-label="From"></select>
+      <button id="moneyswap" type="button" aria-label="Swap the two">⇄</button>
+      <select id="moneyto" aria-label="To"></select>
+    </div>
+    <b id="moneyis" role="status"></b>
+    <span id="moneynote"></span>
+  </section>
+  <section data-widget="habits">
+    <h2>Daily habits</h2>
+    <ul id="habits" class="lines"></ul>
+    <input id="newhabit" type="text" placeholder="Add a habit" aria-label="Add a habit" maxlength="40">
+  </section>
+  <section data-widget="stopwatch">
+    <h2>Stopwatch</h2>
+    <b id="watchtime" role="timer">0:00.0</b>
+    <div class="row small">
+      <button id="watchgo" class="main" type="button">Start</button>
+      <button id="watchlap" type="button">Lap</button>
+      <button id="watchreset" type="button">Reset</button>
+    </div>
+    <ol id="laps" class="lines"></ol>
+  </section>
+  <section data-widget="game">
+    <h2>Tic-tac-toe</h2>
+    <div id="board" role="group" aria-label="Board"></div>
+    <span id="gamenote" role="status"></span>
+    <div class="row small"><button id="newgame" type="button">New game</button></div>
+  </section>
+</div>
+
+<dialog id="welcome" aria-labelledby="welcometitle">
+  <h2 id="welcometitle">Welcome to Hika</h2>
+  <p>Tell me your name, so I can say hello to you. You can add a photo too. It's kept on this computer only — no password, and nothing goes online.</p>
+  <div class="meedit">
+    <button id="welcomephoto" class="photopick face-pic empty" type="button" aria-label="Add a photo"></button>
+    <input id="welcomename" class="field" type="text" maxlength="40" placeholder="Your name" aria-label="Your name" autocomplete="off">
+  </div>
+  <div class="row start"><button id="welcomego" class="main" type="button">Let's go</button><button id="welcomeskip" type="button">Maybe later</button></div>
+</dialog>
+
+<dialog id="voices" aria-labelledby="voicestitle">
+  <h2 id="voicestitle">Voices</h2>
+  <p>Pick who you talk to. Each one has their own voice and manner, and says hello when picked.</p>
+  <div id="avatars" role="group" aria-label="Who you are talking to"></div>
+  <p id="voicesnote" role="status"></p>
+  <div class="row"><button id="closevoices" class="main" type="button">Done</button></div>
+</dialog>
+
+<dialog id="pictures" aria-labelledby="picturestitle">
+  <h2 id="picturestitle">Make pictures</h2>
+  <p>Say what you want to see. You can also just ask Hika: draw a cat on the moon.</p>
+  <textarea id="picturewords" class="field" rows="2" maxlength="500" aria-label="What the picture shows" placeholder="A small dragon reading a book by candlelight"></textarea>
+  <div id="picturestyles" class="picks" role="group" aria-label="Style"></div>
+  <div id="pictureshapes" class="picks" role="group" aria-label="Shape"></div>
+  <div class="row start"><button id="makepicture" class="main" type="button">Make picture</button><button id="picturefolder" type="button" hidden>Open folder</button></div>
+  <p id="picturenote" role="status"></p>
+  <img id="bigpicture" class="made" alt="" hidden>
+  <div id="recent" role="group" aria-label="Your pictures"></div>
+  <p>Your words go to Pollinations, a free picture service, which puts its small mark in a corner. Its pictures can get details wrong.</p>
+</dialog>
+
+<dialog id="beats" aria-labelledby="beatstitle">
+  <h2 id="beatstitle">Beat maker</h2>
+  <p>Click the squares, or start from a style. It's kept for next time.</p>
+  <div id="beatstyles" class="picks" role="group" aria-label="Start from"></div>
+  <div id="beatgrid" role="group" aria-label="Beat"></div>
+  <label class="set">Speed <span class="slide"><input id="beatspeed" type="range" min="60" max="180"><b id="beatspeednow"></b></span></label>
+  <div class="row start"><button id="playbeat" class="main" type="button">Play</button><button id="clearbeat" type="button">Clear</button></div>
+</dialog>
+
+<dialog id="pixelart" aria-labelledby="pixeltitle">
+  <h2 id="pixeltitle">Pixel art</h2>
+  <div id="arttools" class="picks" role="group" aria-label="Tools">
+    <button type="button" value="draw">Draw</button><button type="button" value="fill">Fill</button><button type="button" value="erase">Erase</button>
+    <button id="undoart" type="button">Undo</button><button id="clearart" type="button">Clear</button>
+    <label><input id="mirror" type="checkbox"> Mirror</label>
+  </div>
+  <canvas id="pixels" width="480" height="480" role="img" aria-label="Your pixel drawing"></canvas>
+  <div id="inks" role="group" aria-label="Colours"></div>
+  <div class="row start"><button id="saveart" class="main" type="button">Save picture</button></div>
+  <p id="artnote" role="status"></p>
+</dialog>
+
+<dialog id="quiet" aria-labelledby="quiettitle">
+  <h2 id="quiettitle">Relax</h2>
+  <p>Mix the sounds you like. They go on after you close this window.</p>
+  <div id="calmsounds"></div>
+  <div class="row start"><button id="calmoff" type="button">Stop all sounds</button></div>
+  <h3>Breathing</h3>
+  <div id="breathbox"><div id="breath"></div><b id="breathword" role="status">Ready</b></div>
+  <div class="row start"><button id="breathgo" class="main" type="button">Start breathing</button></div>
+</dialog>
+
+<dialog id="hika" aria-labelledby="hikatitle">
+  <h2 id="hikatitle">Hika</h2>
+  <p>Hika lives on your computer's desktop, behind your windows, while this app is open. Drag to move, click for a wave.</p>
+  <h3>On your desktop</h3>
+  <label class="set">Show Hika <input id="hikashow" type="checkbox"></label>
+  <label class="set">Let Hika walk around <input id="hikawalks" type="checkbox"></label>
+  <label class="set">Size <select id="hikasize"></select></label>
+  <div class="set">Back to the corner <button id="hikahome" type="button">Move back</button></div>
+  <p id="hikanote" role="status"></p>
+  <div class="row"><button id="closehika" class="main" type="button">Done</button></div>
+</dialog>
+
+<dialog id="settings" aria-labelledby="settingstitle">
+  <h2 id="settingstitle">Settings</h2>
+  <h3 id="mesection">You</h3>
+  <div class="meedit">
+    <button id="settingsphoto" class="photopick face-pic empty" type="button" aria-label="Change your photo"></button>
+    <input id="settingsname" class="field" type="text" maxlength="40" placeholder="Your name" aria-label="Your name" autocomplete="off">
+  </div>
+  <div class="set">Your name and photo stay on this computer <button id="signout" type="button">Sign out</button></div>
+  <h3>AI apps (optional)</h3>
+  <p>Hika works without this. If you have a key for one of these, it can answer instead of the free AI.</p>
+  <div id="aiapps" role="group" aria-label="AI app"></div>
+  <div id="aikeybox" hidden>
+    <label class="set"><span id="aikeyname">Key</span> <input id="aikey" type="password" autocomplete="off" spellcheck="false"></label>
+    <label class="set" id="aimodelbox">Model <select id="aimodel"></select></label>
+    <div class="row"><button id="aisave" type="button">Save key</button> <button id="airemove" type="button">Remove key</button></div>
+  </div>
+  <p id="ainote" role="status"></p>
+  <h3>What Hika can do</h3>
+  <p>Turn off what you don't want, or have him ask every time. Files that can run as programs always need your yes.</p>
+  <div id="permissions"></div>
+  <h3 id="themehead">Theme</h3>
+  <div id="themes" role="group" aria-label="Theme"></div>
+  <h3 id="widgethead">Home screen widgets</h3>
+  <div id="homechoices"></div>
+  <div class="set">Go back to the usual home screen <button id="usualhome" type="button">Reset</button></div>
+  <div id="desktopset" hidden>
+    <h3>Widgets on your desktop</h3>
+    <p id="desktopnote" role="status">They sit behind your windows. Drag one to move it.</p>
+    <div id="desktopchoices"></div>
+    <label class="set">Size <select id="desktopsize"></select></label>
+    <label class="set">Show them when I log in <input id="desktoplogin" type="checkbox"></label>
+    <div class="set">Line them up again <button id="tidydesktop" type="button">Tidy up</button></div>
+  </div>
+  <h3>Voice and language</h3>
+  <label class="set" id="onscreenset">Keep what Hika does on screen <select id="onscreen"></select></label>
+  <p>It stays above your other windows until you say hide it. Drag it anywhere.</p>
+  <div id="holdset" hidden>
+    <div class="set">Hold Alt to talk, in any app <button id="holdkey" type="button">Turn on</button></div>
+    <p id="holdnote" role="status"></p>
+  </div>
+  <label class="set">I speak <select id="hears"></select></label>
+  <label class="set">Replies in <select id="replies"></select></label>
+  <label class="set">Read replies aloud in chat <input id="aloud" type="checkbox"></label>
+  <label class="set">Start listening when the app opens <input id="autotalk" type="checkbox"></label>
+  <p id="voicenote"></p>
+  <div id="handset" hidden>
+    <h3>Hand control</h3>
+    <label class="set">Pointer speed <select id="handspeed"></select></label>
+    <p>Pictures from the camera are used only to find your hand. They are never saved or sent.</p>
+  </div>
+  <div id="threadset" hidden>
+    <h3>Thread</h3>
+    <p>A small notch at the top of the screen with music, Bluetooth and battery. It stays when you close this window.</p>
+    <label class="set">Start Thread with this app <input id="autothread" type="checkbox"></label>
+    <div class="set">Close Thread completely <button id="quitthread" type="button">Turn off</button></div>
+  </div>
+  <h3>Discord</h3>
+  <p id="discordnote" role="status"></p>
+  <label class="set">Channel link <input id="discordlink" type="password" autocomplete="off" placeholder="Paste the webhook link"></label>
+  <div class="set" id="discordset" hidden>A link is saved <button id="discordforget" type="button">Remove</button></div>
+  <h3>Weather</h3>
+  <label class="set">Your city <input id="city" type="text" placeholder="For example, Pune" maxlength="60"></label>
+  <p id="citynote">Only the city name is sent, to Open-Meteo, a free weather service.</p>
+  <h3>Where replies come from</h3>
+  <label class="set">AI <select id="engine"></select></label>
+  <p id="enginenote"></p>
+  <div class="row"><button id="closesettings" class="main" type="button">Done</button></div>
+</dialog>
+<script src="/themes.js"></script>
+<script src="/widgets.js"></script>
+<script src="/studio.js"></script>
+<script src="/ui.js"></script>
+</body>
+</html>
