@@ -111,6 +111,16 @@ clock, a countdown, glasses of water, the volume, a calculator, a money converte
 habits, a stopwatch and tic-tac-toe. Exchange rates come from [Frankfurter](https://frankfurter.dev),
 which needs no key. What you put in them stays on this computer.
 
+## Anime mode
+
+Hika ships with an **Anime** theme (dark sakura night, pink and cyan glow, petals
+drifting behind the app) and a cast of **20 character voices** in the Voices window
+(ten boys, ten girls) alongside the original six. Each has its own manner and a
+pitch/speed voice shaped from the installed Piper voice (an approximation, not the
+real actor). And when you switch language mid-chat — type Japanese, Korean, Hindi,
+even romaji like *yowai* — Hika reacts like an anime power-up ("Nani?! A Japanese
+shift… you've leveled up.") and then answers. English stays normal.
+
 ## Your profile
 
 On first open, Hika asks your name, and you can add a photo. It greets you by name

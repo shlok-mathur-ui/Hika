@@ -9,6 +9,7 @@ const THEMES = {
   system: { name: "Same as system" },
   light: { name: "Light", scheme: "light" },
   dark: { name: "Dark", scheme: "dark" },
+  anime: night("Anime", "#0e0a1a", "#f6edff", "#b3a7dd", "#2e2658", "#181235", "#3a2a66", { hue: 325, warm: 188, back: "petals" }),
   rain: night("Code rain", "#030a06", "#d6f7df", "#8fc7a1", "#123321", "#07160d", "#0d2c19", { hue: 140, warm: 100, back: "rain" }),
   space: night("Deep space", "#070817", "#eceefb", "#a9aed0", "#20244a", "#0f1129", "#1d2150", { hue: 235, warm: 290, back: "stars" }),
   aurora: night("Aurora", "#06121a", "#e4f6f4", "#9cc3c4", "#173442", "#0c1f2a", "#123843", { hue: 168, warm: 280, back: "glow", tones: [160, 185, 280, 140] }),

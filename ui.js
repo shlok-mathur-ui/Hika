@@ -36,6 +36,8 @@ const prefs = {
   ...store.get("prefs", {}),
 };
 const setPref = (key, value) => { prefs[key] = value; store.set("prefs", prefs); };
+// The user asked for an anime look: show it once, on this update. They can switch in Themes.
+if (!store.get("animeThemeSet")) { store.set("animeThemeSet", true); prefs.theme = "anime"; store.set("prefs", prefs); }
 const avatar = () => info.avatars[prefs.avatar] || info.avatars.jarvis || { name: info.name, role: "", hue: 200 };
 
 /* The person's own local profile: a name and photo, kept on this computer only. */
