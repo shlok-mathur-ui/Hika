@@ -172,6 +172,13 @@ def remove() -> dict:
 
 # ---- sending ----------------------------------------------------------------
 
+def _hang_up(server) -> None:
+    try:
+        server.quit()
+    except smtplib.SMTPException:
+        pass
+
+
 def send(to: str, subject: str, body: str) -> None:
     """Send one plain-text email. Raises MailError with plain words on any problem."""
     now = _load()
@@ -181,23 +188,25 @@ def send(to: str, subject: str, body: str) -> None:
     to = (parseaddr(to or "")[1] or "").strip()
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", to):
         raise MailError("I need a real email address to send to.")
+    flat = lambda text: re.sub(r"[\r\n]+", " ", text or "").strip()   # headers stay on one line
     note = EmailMessage()
-    note["From"] = formataddr((now["name"] or None, now["address"]))
+    note["From"] = formataddr((flat(now["name"]) or None, now["address"]))
     note["To"] = to
-    note["Subject"] = (subject or "").strip()[:200] or "(no subject)"
+    note["Subject"] = flat(subject)[:200] or "(no subject)"
     note.set_content((body or "").strip()[:LONGEST] or " ")
     server = _connect(now["host"], now["port"], timeout=30)
     try:
-        _login(server, now["address"], password)
-        server.send_message(note)
-    except smtplib.SMTPRecipientsRefused as e:
-        raise MailError(f"The mail server wouldn't deliver to {to}. Check the address.") from e
+        _login(server, now["address"], password)       # a failure here is before the send: nothing left
     except MailError:
+        _hang_up(server)
         raise
-    except (OSError, smtplib.SMTPException) as e:
-        raise MailError("The email didn't go through. Check your connection and try again.") from e
-    finally:
-        try:
-            server.quit()
-        except smtplib.SMTPException:
-            pass
+    try:
+        server.send_message(note)
+    except smtplib.SMTPRecipientsRefused as e:          # refused at the recipient step, before the body
+        _hang_up(server)
+        raise MailError(f"The mail server wouldn't deliver to {to}. Check the address.") from e
+    except (OSError, smtplib.SMTPException) as e:        # the handover had begun; it may already be out
+        _hang_up(server)
+        raise MailError("The connection dropped while sending. It may already have been sent — "
+                        "check your Sent folder before trying again.") from e
+    _hang_up(server)

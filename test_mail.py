@@ -15,6 +15,7 @@ class FakeSMTP:
     made = []
     fail_login = False
     refuse_to = None
+    drop_on_send = False
 
     def __init__(self, host, port, timeout=None, context=None):
         self.host, self.port = host, port
@@ -37,6 +38,8 @@ class FakeSMTP:
     def send_message(self, note):
         if FakeSMTP.refuse_to:
             raise smtplib.SMTPRecipientsRefused({FakeSMTP.refuse_to: (550, b"no")})
+        if FakeSMTP.drop_on_send:
+            raise smtplib.SMTPServerDisconnected("connection lost")
         self.sent.append(note)
 
     def quit(self):
@@ -46,6 +49,7 @@ class FakeSMTP:
 class MailTest(unittest.TestCase):
     def setUp(self):
         FakeSMTP.made, FakeSMTP.fail_login, FakeSMTP.refuse_to = [], False, None
+        FakeSMTP.drop_on_send = False
         self._store = {}
         self._dir = tempfile.TemporaryDirectory()
         mail.SAVED = Path(self._dir.name) / "mail.json"
@@ -126,6 +130,24 @@ class MailTest(unittest.TestCase):
         with self.assertRaises(mail.MailError) as caught:
             mail.send("boss@example.com", "Hi", "hello")
         self.assertIn("boss@example.com", str(caught.exception))
+
+    def test_a_drop_while_sending_warns_it_may_have_gone(self):
+        mail.save("me@example.com", "app-pass")
+        FakeSMTP.drop_on_send = True
+        with self.assertRaises(mail.MailError) as caught:
+            mail.send("boss@example.com", "Hi", "hello")
+        said = str(caught.exception).lower()
+        self.assertIn("may", said)
+        self.assertIn("sent folder", said)
+
+    def test_headers_with_newlines_are_flattened(self):
+        mail.save("me@example.com", "app-pass", "Me\nEvil: x")
+        FakeSMTP.made.clear()
+        mail.send("boss@example.com", "Hi\nBcc: sneaky@example.com", "body")
+        note = FakeSMTP.made[0].sent[0]
+        self.assertNotIn("\n", note["Subject"])
+        self.assertNotIn("\n", note["From"])
+        self.assertIn("Bcc: sneaky@example.com", note["Subject"])   # now inert, inside the subject
 
     def test_remove_clears_everything(self):
         mail.save("me@example.com", "app-pass")
