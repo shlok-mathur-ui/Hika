@@ -1,4 +1,4 @@
-"""Makes pictures from words with Pollinations, which is free and needs no key, and keeps
+"""Makes pictures from words with Pollinations (the free Flux model, no key needed), and keeps
 them, with the pixel art, in the Hika folder inside Pictures. Only the words are sent."""
 from __future__ import annotations
 
@@ -69,7 +69,8 @@ def make(words, style="", shape="square") -> str:
     look = STYLES.get(style if isinstance(style, str) else "", STYLES[""])[1]
     _, wide, tall = SHAPES.get(shape if isinstance(shape, str) else "", SHAPES["square"])
     address = SERVICE + urllib.parse.quote(f"{words}, {look}" if look else words, safe="") + "?" + urllib.parse.urlencode(
-        {"width": wide, "height": tall, "seed": random.randint(1, 10**9), "safe": "true", "private": "true"})
+        {"width": wide, "height": tall, "seed": random.randint(1, 10**9), "model": "flux",
+         "enhance": "true", "safe": "true", "private": "true"})
     if not _one_at_a_time.acquire(blocking=False):
         raise PictureError("I'm still drawing the last picture. One moment.")
     try:
