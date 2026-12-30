@@ -64,7 +64,7 @@ PERSONALITY = (
 # Who the person can talk to. pitch: lower is deeper. speed: higher is faster.
 AVATARS = {
     "jarvis": {"name": APP_NAME, "role": "Assistant", "voice": "female",
-               "hue": 200, "pitch": 1.18, "speed": 1.05,
+               "hue": 200, "pitch": 1.18, "speed": 1.25,
                "manner": f"You are {APP_NAME}, a calm, capable assistant with dry wit."},
     "buddy": {"name": "Leo", "role": "Buddy", "voice": "male",
                "hue": 28, "pitch": 0.94, "speed": 1.15,
