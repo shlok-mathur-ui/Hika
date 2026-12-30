@@ -365,6 +365,11 @@
   <label class="set">Mail server <input id="mailhost" type="text" autocomplete="off" spellcheck="false" placeholder="Only if it won't connect — e.g. smtp.example.com:587"></label>
   <div class="row"><button id="mailsave" type="button">Set up email</button></div>
   <div class="set" id="mailset" hidden><span id="mailwho"></span> is set up <button id="mailforget" type="button">Remove</button></div>
+  <h3>Telegram</h3>
+  <p id="telegramnote" role="status"></p>
+  <label class="set">Bot token <input id="telegramtoken" type="password" autocomplete="off" spellcheck="false" placeholder="Paste the token from @BotFather"></label>
+  <div class="row"><button id="telegramsave" type="button">Set up Telegram</button></div>
+  <div class="set" id="telegramset" hidden><span id="telegramwho"></span> is set up <button id="telegramforget" type="button">Remove</button></div>
   <h3>Weather</h3>
   <label class="set">Your city <input id="city" type="text" placeholder="For example, Pune" maxlength="60"></label>
   <p id="citynote">Only the city name is sent, to Open-Meteo, a free weather service.</p>

@@ -8,7 +8,29 @@ import re
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+CITIES = {
+    "london": "Europe/London", "paris": "Europe/Paris", "berlin": "Europe/Berlin", "madrid": "Europe/Madrid",
+    "rome": "Europe/Rome", "amsterdam": "Europe/Amsterdam", "moscow": "Europe/Moscow", "dubai": "Asia/Dubai",
+    "istanbul": "Europe/Istanbul", "athens": "Europe/Athens", "zurich": "Europe/Zurich", "lisbon": "Europe/Lisbon",
+    "new york": "America/New_York", "nyc": "America/New_York", "washington": "America/New_York",
+    "chicago": "America/Chicago", "denver": "America/Denver", "los angeles": "America/Los_Angeles",
+    "la": "America/Los_Angeles", "san francisco": "America/Los_Angeles", "seattle": "America/Los_Angeles",
+    "toronto": "America/Toronto", "mexico city": "America/Mexico_City", "sao paulo": "America/Sao_Paulo",
+    "tokyo": "Asia/Tokyo", "osaka": "Asia/Tokyo", "seoul": "Asia/Seoul", "beijing": "Asia/Shanghai",
+    "shanghai": "Asia/Shanghai", "hong kong": "Asia/Hong_Kong", "singapore": "Asia/Singapore",
+    "bangkok": "Asia/Bangkok", "jakarta": "Asia/Jakarta", "sydney": "Australia/Sydney",
+    "melbourne": "Australia/Melbourne", "auckland": "Pacific/Auckland",
+    "delhi": "Asia/Kolkata", "new delhi": "Asia/Kolkata", "mumbai": "Asia/Kolkata", "bangalore": "Asia/Kolkata",
+    "bengaluru": "Asia/Kolkata", "kolkata": "Asia/Kolkata", "chennai": "Asia/Kolkata", "hyderabad": "Asia/Kolkata",
+    "pune": "Asia/Kolkata", "karachi": "Asia/Karachi", "dhaka": "Asia/Dhaka", "kathmandu": "Asia/Kathmandu",
+    "cairo": "Africa/Cairo", "lagos": "Africa/Lagos", "nairobi": "Africa/Nairobi", "johannesburg": "Africa/Johannesburg",
+    # countries, mapped to a representative time
+    "india": "Asia/Kolkata", "japan": "Asia/Tokyo", "china": "Asia/Shanghai", "uk": "Europe/London",
+    "england": "Europe/London", "france": "Europe/Paris", "germany": "Europe/Berlin", "australia": "Australia/Sydney",
+    "russia": "Europe/Moscow", "uae": "Asia/Dubai", "pakistan": "Asia/Karachi",
+}
 DOES = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
         ast.Div: operator.truediv, ast.Pow: operator.pow, ast.Mod: operator.mod,
         ast.USub: operator.neg, ast.UAdd: operator.pos}
@@ -73,6 +95,15 @@ def answer(text: str, now: datetime | None = None) -> str:
     low = text.lower().replace("’", "'").strip(" ?.!")
     if re.fullmatch(r"(what time is it|what's the time|what is the time|the time|time)( right| now| right now)*", low):
         return f"It's {now:%-I:%M %p}."
+    if m := re.fullmatch(r"(?:what(?:'s| is)?(?: the)? )?time (?:in|at) ([a-z][a-z .'-]{1,30})", low):
+        zone = CITIES.get(re.sub(r"\s+", " ", m[1].strip()))
+        if zone:
+            try:
+                there = now.astimezone(ZoneInfo(zone))
+            except ZoneInfoNotFoundError:
+                return ""
+            return f"It's {there:%-I:%M %p} in {m[1].strip().title()} ({there:%A})."
+        return ""
     if m := re.fullmatch(r"(?:what's|what is|what) (?:the )?(date|day)(?: is it| is)?(?: (today|tomorrow|yesterday))?", low):
         day = now + timedelta(days={"tomorrow": 1, "yesterday": -1}.get(m[2], 0))
         return f"{(m[2] or 'today').capitalize()} {'was' if m[2] == 'yesterday' else 'is'} {day:%A, %-d %B %Y}."

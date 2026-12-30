@@ -999,6 +999,7 @@ async function refresh() {
   $("autotalk").checked = prefs.autotalk;
   showDiscord();
   showMail();
+  showTelegram();
   showAI();
   $("onscreenset").hidden = $("onscreenset").nextElementSibling.hidden = !info.can_card;
   options($("onscreen"), [["always", "Always"], ["away", "When I'm in another app"], ["never", "Never"]], prefs.onscreen, v => { setPref("onscreen", v); if (v === "never") ask("/api/card", { do: "hide" }).catch(() => {}); });
@@ -1126,6 +1127,33 @@ async function removeMail() {
   showMail(done.error || "Removed.");
 }
 
+const TELEGRAM = "Open Telegram, make a bot with @BotFather and copy its token, send your new bot any message, "
+  + "then paste the token here. Hika messages only you, and asks before every message.";
+function showTelegram(note = TELEGRAM) {
+  const t = info.telegram || {};
+  $("telegramset").hidden = !t.ready;
+  $("telegramwho").textContent = t.who || "Your bot";
+  $("telegramnote").textContent = note;
+}
+async function saveTelegram() {
+  const token = $("telegramtoken").value.trim();
+  $("telegramtoken").value = "";             // the token is never shown again
+  if (!token) { showTelegram("Paste your bot token to set it up."); return; }
+  $("telegramsave").disabled = true;
+  $("telegramnote").textContent = "Checking the bot";
+  let done;
+  try { done = await ask("/api/telegram", { do: "save", token }); } catch { done = { error: "Can't reach the app." }; }
+  $("telegramsave").disabled = false;
+  if (done.telegram) info.telegram = done.telegram;
+  showTelegram(done.error || (info.telegram && info.telegram.ready ? "Saved in this computer's password store." : ""));
+}
+async function removeTelegram() {
+  let done;
+  try { done = await ask("/api/telegram", { do: "remove" }); } catch { done = { error: "Can't reach the app." }; }
+  if (done.telegram) info.telegram = done.telegram;
+  showTelegram(done.error || "Removed.");
+}
+
 /* ---------- voice mode and chat mode ---------- */
 function setMode(mode) {
   setPref("mode", mode);
@@ -1162,6 +1190,9 @@ $("discordforget").onclick = () => saveDiscord("");
 $("mailsave").onclick = saveMail;
 $("mailforget").onclick = removeMail;
 $("mailpassword").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); saveMail(); } };
+$("telegramsave").onclick = saveTelegram;
+$("telegramforget").onclick = removeTelegram;
+$("telegramtoken").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); saveTelegram(); } };
 $("mode").onclick = () => setMode(prefs.mode === "voice" ? "chat" : "voice");
 $("towidgets").onclick = () => openSettings("widgethead");
 $("tothemes").onclick = () => openSettings("themehead");

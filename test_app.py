@@ -601,7 +601,7 @@ class HelperTests(unittest.TestCase):
                            ("5 miles in km", "5 miles is 8.0467 km."), ("convert 100 f to c", "100 °F is 37.7778 °C."),
                            ("What time is it?", "It's 4:05 PM."), ("what day is it tomorrow", "Tomorrow is Wednesday, 30 December 2026."),
                            ("24/7", ""), ("2026-12-29", ""), ("what is 9**9**9", ""), ("what is love", ""),
-                           ("what is the time in Paris", ""), ("what is __import__('os')", "")):
+                           ("what is the time in Shangri-La", ""), ("what is __import__('os')", "")):
             self.assertEqual(quick.answer(text, now), said, text)
 
     def test_only_playable_stations(self):

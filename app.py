@@ -41,6 +41,7 @@ import quick
 import radio
 import screen
 import stats
+import telegram
 import thread
 import update
 import voice
@@ -393,7 +394,7 @@ class Handler(BaseHTTPRequestHandler):
                             for k, a in AVATARS.items()},
                 "languages": LANGUAGES, "permissions": actions.permissions(),
                 "permission_labels": actions.LABELS, "switches": actions.SWITCHES, "discord": bool(discord.load()),
-                "mail": mail.state()})
+                "mail": mail.state(), "telegram": telegram.state()})
         self._json(404, {"error": "not found"})
 
     def do_POST(self):
@@ -405,7 +406,7 @@ class Handler(BaseHTTPRequestHandler):
                 "/api/permission": self._permission,
                 "/api/hands": self._hands, "/api/thread": self._thread,
                 "/api/desktop": self._desktop, "/api/todos": self._todos,
-                "/api/hika": self._hika, "/api/discord": self._discord, "/api/mail": self._mail, "/api/guide": self._guide,
+                "/api/hika": self._hika, "/api/discord": self._discord, "/api/mail": self._mail, "/api/telegram": self._telegram, "/api/guide": self._guide,
                 "/api/restart": self._restart, "/api/holdkey": self._holdkey, "/api/ai": self._ai,
                 "/api/card": self._card, "/api/pictures": self._pictures}
         stops = {"/api/listen/finish": voice.listener.finish,
@@ -571,6 +572,16 @@ class Handler(BaseHTTPRequestHandler):
         except discord.DiscordError as e:
             raise actions.ActionError(str(e)) from e
         self._event(discord=bool(discord.load()))
+
+    def _telegram(self, body: dict) -> None:
+        try:
+            if body.get("do") == "remove":
+                telegram.remove()
+            else:
+                telegram.save(body.get("token"))
+        except telegram.TelegramError as e:
+            raise actions.ActionError(str(e)) from e
+        self._event(telegram=telegram.state())
 
     def _mail(self, body: dict) -> None:
         try:

@@ -33,6 +33,7 @@ import pictures
 import quick
 import radio
 import reminders
+import telegram
 import thread
 import watch
 import windows
@@ -50,7 +51,7 @@ SWITCHES = {"reminders": "Reminders and timers", "emails": "Writing email drafts
 LABELS = {"apps": "Opening apps", "sites": "Opening websites",
           "files": "Finding and opening files", "controls": "Volume, music and lock",
           "windows": "Arranging windows",
-          "cursor": "Moving the cursor to show you things", "posts": "Posting to Discord",
+          "cursor": "Moving the cursor to show you things", "posts": "Posting to Discord or Telegram",
           "watch": "Using your watch"}
 
 SITES = {
@@ -162,7 +163,7 @@ def _do(action: tuple) -> dict:
         return _guide(value, area, level, approved)
     if kind == "watch":
         return _use_watch(value, area, level, approved)
-    if kind in ("radio", "windows", "discord"):
+    if kind in ("radio", "windows", "discord", "telegram"):
         return _bigger(kind, value, area, level, approved)
     name = value[0] if kind == "app" else Path(value).name if kind == "path" else value
     if kind == "path":
@@ -219,6 +220,15 @@ def _bigger(kind: str, value, area: str, level: str, approved: bool) -> dict:
         except discord.DiscordError as e:
             raise ActionError(str(e)) from e
         return {"say": "Posted to Discord."}
+    if kind == "telegram":             # it reaches you on Telegram, so always a yes first
+        if not approved:
+            return _ask(f"Send this to yourself on Telegram?\n\n{value}", "Send it",
+                        (kind, value, area, "yes"))
+        try:
+            telegram.send(value)
+        except telegram.TelegramError as e:
+            raise ActionError(str(e)) from e
+        return {"say": "Sent on Telegram."}
     if level == "ask" and not approved:
         ask = f"Play {value}" if kind == "radio" else f"Put {value[0]} and {value[1]} side by side"
         return _ask(f"{ask}?", "Yes", (kind, value, area, "yes"))
@@ -440,7 +450,7 @@ def _one(text: str) -> dict | None:
         return {"say": known}
     if plan := guide.lesson(text):
         return _do(("guide", plan, "cursor"))
-    return (_watch(text) or _remind(text) or _controls(text) or _discord(text) or _email(text) or _side_by_side(text)
+    return (_watch(text) or _remind(text) or _controls(text) or _discord(text) or _telegram(text) or _email(text) or _side_by_side(text)
             or _web_search(text) or _here(text) or _music(text) or _open(text) or _find(text) or _video(text))
 
 
@@ -485,6 +495,21 @@ def _discord(text: str) -> dict | None:
     if permissions()["posts"] != "off" and not discord.load():
         return {"say": "Add your Discord channel's link in Settings first, then ask me again."}
     return _do(("discord", words[:1].upper() + words[1:], "posts"))
+
+def _telegram(text: str) -> dict | None:
+    m = (re.fullmatch(r"(?:send|message|text|ping|post|say|write)(?: me)?(?: a message| this| a note)?"
+                      r" (?:on|to|via|through|in) (?:my )?telegram(?: chat)?(?: saying| that)?[ :,]+(.+)", text, re.I)
+         or re.fullmatch(r"tell (?:my )?telegram(?: that)?[ :,]+(.+)", text, re.I)
+         or re.fullmatch(r"(?:send|message|text|ping|post|say|write)(?: me)? (.+?) (?:on|to|via|through|in)"
+                         r" (?:my )?telegram(?: chat)?", text, re.I))
+    if not m or m[1].lower() in ("a message", "this", "that", "something", "it", "a note"):
+        return None
+    words = m[1].strip(" \"'\u201c\u201d")
+    if not words:
+        return None
+    if permissions()["posts"] != "off" and not telegram.ready():
+        return {"say": "Set up Telegram in Settings first, then ask me again."}
+    return _do(("telegram", words[:1].upper() + words[1:], "posts"))
 
 
 def _send_mail(value: tuple, approved: bool) -> dict:

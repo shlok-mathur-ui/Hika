@@ -28,6 +28,14 @@ MONEY = {"$": "USD", "₹": "INR", "€": "EUR", "£": "GBP", "¥": "JPY", "doll
          "rupee": "INR", "indian rupee": "INR", "rs": "INR", "euro": "EUR", "pound": "GBP", "british pound": "GBP", "yen": "JPY",
          "yuan": "CNY", "won": "KRW", "franc": "CHF", "swiss franc": "CHF", "australian dollar": "AUD", "canadian dollar": "CAD",
          "singapore dollar": "SGD", "ringgit": "MYR", "baht": "THB", "rand": "ZAR", "lira": "TRY", "real": "BRL", "peso": "MXN"}
+COINS = {"bitcoin": "bitcoin", "btc": "bitcoin", "ethereum": "ethereum", "eth": "ethereum",
+         "dogecoin": "dogecoin", "doge": "dogecoin", "solana": "solana", "sol": "solana",
+         "cardano": "cardano", "ada": "cardano", "ripple": "ripple", "xrp": "ripple",
+         "litecoin": "litecoin", "ltc": "litecoin", "polygon": "matic-network", "matic": "matic-network",
+         "binance coin": "binancecoin", "bnb": "binancecoin", "tron": "tron", "trx": "tron",
+         "polkadot": "polkadot", "dot": "polkadot", "avalanche": "avalanche-2", "avax": "avalanche-2"}
+VS = {"usd": "$", "dollars": "$", "inr": "₹", "rupees": "₹", "eur": "€", "euros": "€",
+      "gbp": "£", "pounds": "£", "jpy": "¥", "yen": "¥"}
 DAYS = {"christmas": (12, 25), "new year": (1, 1), "new years": (1, 1), "new year's": (1, 1), "halloween": (10, 31),
         "valentine's day": (2, 14), "valentines day": (2, 14), "independence day": (8, 15), "republic day": (1, 26)}
 MONTHS = "january february march april may june july august september october november december".split()
@@ -45,7 +53,7 @@ def answer(text: str, place: dict | None = None, online: bool = True) -> dict | 
     low = re.sub(r"\s+", " ", text.lower().replace("’", "'")).strip(" ?.!")
     if said := _chance(low) or _computer(low) or _days_until(low):
         return {"say": said}
-    for ask, problem in ((_weather, "The weather service"), (_news, "BBC News"), (_money, "The exchange rate service"), (_meaning, "")):
+    for ask, problem in ((_weather, "The weather service"), (_news, "BBC News"), (_money, "The exchange rate service"), (_crypto, "CoinGecko"), (_meaning, "")):
         try:
             said = ask(low, place) if online else ask(low, place, True)
         except (OSError, ValueError, KeyError, IndexError, TypeError, ET.ParseError):
@@ -125,6 +133,26 @@ def _money(low: str, _place, only_ask=False):
         _rates.update(of={"EUR": 1.0} | json.loads(_get("https://api.frankfurter.dev/v1/latest?base=EUR"))["rates"], day=date.today())
     amount = float(m[2].replace(",", ""))
     return f"{amount:,.10g} {a} is about {amount / _rates['of'][a] * _rates['of'][b]:,.2f} {b}, at the European Central Bank's latest rate."
+
+
+def _crypto(low: str, _place, only_ask=False):
+    m = re.fullmatch(r"(?:(?:what's|what is|how much is|how much are)\s+)?"
+                     r"(?:(?:the )?(?:current |today's )?(?:price|value|rate) of\s+)?"
+                     r"(?:(?:1|one|a)\s+)?([a-z][a-z ]*?)(?:\s+(?:coin|price|value|rate|now|today))?"
+                     r"(?:\s+(?:in|to)\s+([a-z]{3,7}))?", low)
+    if not m:
+        return None
+    coin = COINS.get(m[1].strip())
+    vs = (m[2] or "usd").strip()
+    if not coin or vs not in VS:
+        return None
+    if only_ask:
+        return True
+    want = {"dollars": "usd", "rupees": "inr", "euros": "eur", "pounds": "gbp", "yen": "jpy"}.get(vs, vs)
+    data = json.loads(_get(f"https://api.coingecko.com/api/v3/simple/price?ids={coin}&vs_currencies={want}", 5))
+    price = data[coin][want]
+    shown = f"{price:,.2f}" if price >= 1 else f"{price:.6g}"
+    return f"1 {m[1].strip()} is about {VS[vs]}{shown} right now (CoinGecko)."
 
 
 def _meaning(low: str, _place, only_ask=False):
