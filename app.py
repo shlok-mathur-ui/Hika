@@ -731,6 +731,14 @@ def open_window(url: str) -> bool:
     if not Gtk.init_check(None)[0]:
         return False
     follow_system_theme(Gio, Gtk)
+    # Some desktops ship an icon theme whose "missing icon" is an SVG, and on
+    # machines where the sandboxed image loader can't start (no user namespaces)
+    # loading it aborts GTK. Use the plain built-in icons for our own window so
+    # the app always opens; this is this process only, not the user's setting.
+    try:
+        Gtk.Settings.get_default().set_property("gtk-icon-theme-name", "hicolor")
+    except Exception:
+        pass
     # Saved chats live here, separate from any browser.
     data = Path(GLib.get_user_data_dir()) / DATA_NAME
     manager = WebKit2.WebsiteDataManager(
