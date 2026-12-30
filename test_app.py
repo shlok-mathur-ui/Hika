@@ -832,13 +832,30 @@ class HikaTests(unittest.TestCase):
         import cairo
         seen, Pose = set(), hika.drawing.Pose
         for pose in (Pose(), Pose(blink=1), Pose(mouth=1), Pose(wave=1), Pose(walk=1, step=1), Pose(face=-1),
-                     Pose(point=1, aim=.5), Pose(mood="thinking")):
+                     Pose(point=1, aim=.5), Pose(mood="thinking"),
+                     Pose(mood="annoyed"), Pose(bubble="hi~")):
             surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 390, 520)
             c = cairo.Context(surface)
             c.translate(195, 500)
             hika.drawing.draw(c, pose)
             seen.add(bytes(surface.get_data()))
-        self.assertEqual(len(seen), 8)               # each one looks different
+        self.assertEqual(len(seen), 10)              # each one looks different
+
+    def test_a_click_makes_her_annoyed_then_calms(self):
+        mind = hika.Mind(dict(hika.USUAL), (500, 700), (0, 700, 1300, 0))
+        mind.annoy()
+        self.assertEqual(mind.mood, "annoyed")
+        self.assertTrue(mind.bubble)
+        for _ in range(120):
+            mind.step(0.03)
+        self.assertEqual(mind.mood, "calm")
+        self.assertEqual(mind.bubble, "")
+
+    def test_she_shows_a_bubble_with_the_words_while_speaking(self):
+        mind = hika.Mind(dict(hika.USUAL), (500, 700), (0, 700, 1300, 0))
+        mind.hear({"mouth": 0.9, "say": "hello there"})
+        mind.step(0.03)
+        self.assertEqual(mind.pose.bubble, "hello there")
 
     def test_mouth_follows_the_voice_and_closes_after(self):
         mind = hika.Mind(dict(hika.USUAL), (500, 700), (0, 700, 1300, 0))

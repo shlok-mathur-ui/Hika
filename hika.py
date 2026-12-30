@@ -22,7 +22,11 @@ import drawing
 FILE = Path.home() / ".local/share/jarvis/hika.json"
 SIZES = {"small": 0.34, "normal": 0.45, "large": 0.64, "huge": 1.0}
 USUAL = {"show": True, "size": "normal", "walks": True, "spot": None}
-MOODS = ("calm", "happy", "thinking", "listening")
+MOODS = ("calm", "happy", "thinking", "listening", "annoyed")
+GRUMPY = ("Hey!", "Stop it!", "Hmph!", "Quit poking!", "Rude!", "That tickles!", "Oi!", "Not again!")
+GRUMPIER = ("STOP IT!", "Grrr!", "I'm busy!", "Leave me alone!", "Enough!", ">:(")
+IDLE_BUBBLES = ("hi~", "psst!", "hehe", "hmm...", "working?", "click me!", "boop", "la la la~",
+                "whatcha up to?", "i'm here!", "nice day!", "^_^", "zzz...", "?")
 BOX = (390, 520)           # the space he needs, in drawing units; his feet are at FEET
 FEET = (195, 500)
 SHOULDER, STICK = 212, 178    # height of his shoulder, and how far the stick reaches
@@ -130,12 +134,19 @@ class Mind:
         self.sent_home = False
         self.lesson, self.back = None, None               # what he is pointing at, and where he was
         self.scale = 0.56
+        self.held = False
+        self.mood_until = 0.0
+        self.say_text, self.bubble, self.bubble_until = "", "", 0.0
+        self.next_bubble = 8.0
+        self.annoy_count, self.last_annoy = 0, -9.0
 
     def hear(self, message: dict) -> None:
         if message.get("mood") in MOODS:
             self.mood = message["mood"]
         if isinstance(message.get("mouth"), (int, float)):
             self.voice, self.heard = max(0.0, min(1.0, message["mouth"])), self.time
+        if isinstance(message.get("say"), str):
+            self.say_text = " ".join(message["say"].split())[:48]
         if "guide" in message:
             self.point_at(message["guide"])
         if message.get("wave"):
@@ -143,6 +154,16 @@ class Mind:
         if isinstance(message.get("choices"), dict):
             self.sent_home = bool(self.choices["spot"]) and not message["choices"].get("spot")
             self.choices = clean(message["choices"])
+
+    def annoy(self) -> None:
+        """A click on her: she gets annoyed and grumbles for a moment."""
+        now = self.time
+        self.annoy_count = self.annoy_count + 1 if now - self.last_annoy < 2.5 else 1
+        self.last_annoy = now
+        self.mood, self.mood_until = "annoyed", now + 1.7
+        self.wave_until = 0
+        lines = GRUMPIER if self.annoy_count >= 3 else GRUMPY
+        self.bubble, self.bubble_until = random.choice(lines), now + 1.7
 
     def point_at(self, told) -> None:
         """told: {"to": the button, "at": the cursor}, or None when the lesson is over."""
@@ -169,7 +190,8 @@ class Mind:
         """True when he needs smooth, frequent pictures."""
         p = self.pose
         return bool(self.goal or self.lesson or p.point > 0.02 or p.walk > 0.02 or p.mouth > 0.02 or p.wave > 0.02 or self.voice
-                    or self.wave_until > self.time or abs(p.face - self.way) > 0.02)
+                    or self.wave_until > self.time or abs(p.face - self.way) > 0.02
+                    or bool(self.bubble) or self.mood == "annoyed")
 
     def eyes(self) -> bool:
         """True while he blinks or looks around."""
@@ -186,7 +208,24 @@ class Mind:
             self.voice = 0.0                              # no news: he has stopped talking
         talking = self.voice > 0.02 or p.mouth > 0.12
         p.mouth += (self.voice - p.mouth) * near(22)
+        if self.mood == "annoyed" and now > self.mood_until:
+            self.mood = "calm"
         p.mood = "happy" if (talking or p.wave > 0.3) and self.mood == "calm" else self.mood
+        if self.mood == "annoyed":
+            pass                                          # the grumpy bubble is already set
+        elif talking and self.say_text:
+            self.bubble, self.bubble_until = self.say_text, now + 0.6
+        else:
+            if not talking:
+                self.say_text = ""
+            if (self.mood == "calm" and not self.goal and not self.lesson
+                    and now > self.next_bubble and now > self.bubble_until):
+                self.bubble = random.choice(IDLE_BUBBLES)
+                self.bubble_until = now + random.uniform(2.6, 3.8)
+                self.next_bubble = now + random.uniform(10, 22)
+        if now > self.bubble_until:
+            self.bubble = ""
+        p.bubble = self.bubble
 
         # Eyes
         if now > self.next_blink:
@@ -213,7 +252,7 @@ class Mind:
             self.next_stroll = now + 14
 
         # Walking
-        calm = self.mood == "calm" and not talking and not self.goal
+        calm = self.mood == "calm" and not talking and not self.goal and not self.held
         if calm and self.choices["walks"] and now > self.next_stroll:
             left, width = self.area[0], self.area[2]
             far = random.uniform(-260, 260)
@@ -221,7 +260,7 @@ class Mind:
                 self.goal = (max(left, min(left + width, self.x + far)), self.y)
             self.next_stroll = now + random.uniform(18, 45)
         want = 0.0
-        if self.goal:
+        if self.goal and not self.held:
             dx, dy = self.goal[0] - self.x, self.goal[1] - self.y
             far = math.hypot(dx, dy)
             hurry = 2.6 if self.lesson or far > 300 and abs(dy) > 5 else 1.0
@@ -387,8 +426,7 @@ def main() -> int:
                 return False
             self.shown = min(1.0, self.shown)
             before = self.mind.x, self.mind.y
-            if not self.grab:
-                self.mind.step(dt)
+            self.mind.step(dt)
             if (self.mind.x, self.mind.y) != before:
                 self.put()
             self.paint()
@@ -420,6 +458,7 @@ def main() -> int:
         def pressed(self, _, event):
             if event.button == 1:
                 self.grab, self.moved = (event.x_root - self.mind.x, event.y_root - self.mind.y), False
+                self.mind.held, self.mind.goal = True, None
 
         def dragged(self, _, event):
             if self.grab:
@@ -433,12 +472,13 @@ def main() -> int:
             if not self.grab:
                 return
             self.grab = None
+            self.mind.held = False
             if self.moved:
                 self.mind.choices["spot"] = [int(self.mind.x), int(self.mind.y)]
                 self.resize_him()                         # back inside the screen if needed
                 save({"spot": [int(self.mind.x), int(self.mind.y)]})
             else:
-                self.mind.wave_until = self.mind.time + 1.8
+                self.mind.annoy()                         # a click on her: she gets annoyed
 
     Hika()
     Gtk.main()

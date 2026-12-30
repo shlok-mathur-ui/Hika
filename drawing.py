@@ -32,7 +32,8 @@ class Pose:
     point: float = 0.0        # 0 arm down to 1 holding out his stick
     aim: float = 0.0          # direction of the stick in radians, on screen
     wave: float = 0.0         # 0 to 1, a raised, waving hand
-    mood: str = "calm"        # calm, happy, thinking or listening
+    mood: str = "calm"        # calm, happy, thinking, listening or annoyed
+    bubble: str = ""          # a few words shown above her head, or ""
 
 
 def _soft(c, x, y, wide, tall, color, alpha):
@@ -50,9 +51,9 @@ def _soft(c, x, y, wide, tall, color, alpha):
     c.restore()
 
 
-def _dotted(legs: int, breath: int, sway: int, blink: int, mouth: int, wave: int):
+def _dotted(legs: int, breath: int, sway: int, blink: int, mouth: int, wave: int, brows: int):
     """Her picture in one position. The few there are get kept, so drawing her costs next to nothing."""
-    key = (legs, breath, sway, blink, mouth, wave)
+    key = (legs, breath, sway, blink, mouth, wave, brows)
     if key in _dots:
         return _dots[key]
     if "" not in _dots:
@@ -92,6 +93,11 @@ def _dotted(legs: int, breath: int, sway: int, blink: int, mouth: int, wave: int
         dot(LIP, 33, 44, 5, max(1, mouth - 2))
         if mouth > 2:
             dot((.93, .50, .48), 34, 42 + mouth, 3)
+    if brows:                                               # angry eyebrows, for an annoyed look
+        for x, y in ((25, 31), (27, 32), (29, 33)):
+            dot(LASH, x, y, 3)
+        for x, y in ((45, 31), (43, 32), (41, 33)):
+            dot(LASH, x, y, 3)
     if wave:                                                # an arm held up in front of her hair, waving
         arm = [(29 - i * 1.5 + ((wave - 2) * (i - 4) * .5 if i > 4 else 0), 56 - i * 1.3) for i in range(9)]
         for grown in (1, 0):
@@ -109,7 +115,8 @@ def draw(c, pose: Pose) -> None:
     wave = (1 + round(1 + sin(t * 11))) if pose.wave > .4 else 0
     picture = _dotted(legs, 0 if walking or sin(t * 2.1) > -.2 else 1, round(1.4 * sin(t * (1.6 + 3 * pose.walk))),
                       2 if pose.blink > .75 else 1 if pose.blink > .3 else 0,
-                      min(4, math.ceil(pose.mouth * 4.5 - .3)) if pose.mouth > .08 else 0, wave)
+                      min(4, math.ceil(pose.mouth * 4.5 - .3)) if pose.mouth > .08 else 0, wave,
+                      1 if pose.mood == "annoyed" else 0)
     turn = max(-1.0, min(1.0, pose.face))
     _soft(c, 0, 0, 118, 15, (0, 0, .05), .4)
     c.save()
@@ -140,3 +147,67 @@ def draw(c, pose: Pose) -> None:
             c.set_source_rgba(1, 1, 1, .95 if int(t * 3) % 3 == i else .5)
             c.rectangle(-30 + i * 26, -424, 14, 14)
             c.fill()
+    if pose.mood == "annoyed":
+        _anger(c, t)
+    if pose.bubble:
+        _bubble(c, pose.bubble, t)
+
+
+def _round(c, x, y, w, h, r):
+    c.new_sub_path()
+    c.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+    c.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+    c.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+    c.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
+    c.close_path()
+
+
+def _anger(c, t):
+    """A small red anime anger mark that pulses, beside her head."""
+    c.save()
+    c.translate(86, -400)
+    s = 1 + .12 * math.sin(t * 9)
+    c.scale(s, s)
+    c.set_source_rgb(.86, .12, .16)
+    c.set_line_width(5)
+    c.set_line_cap(cairo.LINE_CAP_ROUND)
+    for a in range(3):
+        c.save()
+        c.rotate(a * 2.094)
+        c.move_to(-5, -14)
+        c.line_to(0, -6)
+        c.line_to(5, -14)
+        c.stroke()
+        c.restore()
+    c.restore()
+
+
+def _bubble(c, text, t):
+    """A small speech bubble above her head."""
+    text = " ".join(text.split())[:22]
+    if not text:
+        return
+    c.save()
+    c.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+    c.set_font_size(26)
+    xb, yb, tw, th, _, _ = c.text_extents(text)
+    padx, pady, r = 18, 12, 14
+    w, h = min(tw + 2 * padx, 320), th + 2 * pady
+    bottom = -436 + math.sin(t * 3) * 3
+    x, y = -w / 2, bottom - h
+    _round(c, x, y, w, h, r)
+    c.set_source_rgba(1, 1, 1, .96)
+    c.fill_preserve()
+    c.set_source_rgba(.45, .25, .4, .85)
+    c.set_line_width(3)
+    c.stroke()
+    c.set_source_rgba(1, 1, 1, .96)
+    c.move_to(-9, bottom - 2)
+    c.line_to(2, bottom + 14)
+    c.line_to(9, bottom - 2)
+    c.close_path()
+    c.fill()
+    c.set_source_rgb(.22, .09, .17)
+    c.move_to(-tw / 2 - xb, y + pady - yb)
+    c.show_text(text)
+    c.restore()

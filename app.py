@@ -496,6 +496,8 @@ class Handler(BaseHTTPRequestHandler):
         how = str(body.get("language", "en")), who["pitch"], who["speed"], who["voice"]
         if body.get("warm") is True:           # a reply is likely soon
             return voice.speaker.warm(*how)
+        if words := str(body.get("text", ""))[:48]:
+            hika.helper.tell(say=words)        # so the desktop chibi shows the words too
         if body.get("more") is not True:
             return voice.speaker.say(str(body.get("text", ""))[:MAX_CHARS], *how, level)
         # The reply is still being written: its sentences follow in /api/speak/more.
@@ -515,6 +517,7 @@ class Handler(BaseHTTPRequestHandler):
             return                             # stopped meanwhile
         if text := str(body.get("text", ""))[:MAX_CHARS]:
             pieces.put(text)
+            hika.helper.tell(say=text[:48])
         if body.get("end") is True:
             pieces.put(None)
 
