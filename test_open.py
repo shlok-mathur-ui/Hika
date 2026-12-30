@@ -1,5 +1,8 @@
 import json
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 import actions
 
@@ -23,9 +26,21 @@ class SiteResolveTests(unittest.TestCase):
 
 
 class OpenCommandTests(unittest.TestCase):
+    """Nothing really opens here: commands are recorded instead of run."""
+
+    def setUp(self):
+        self.ran = []
+        nowhere = Path(tempfile.gettempdir()) / "hika-tests-have-no-settings" / "settings.json"
+        for name, value in (("_run", lambda command, problem: self.ran.append(command) or ""),
+                            ("SETTINGS", nowhere)):
+            patch = mock.patch.object(actions, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
     def has(self, text, fragment):
         done = actions.understand(text)
         self.assertIsNotNone(done, text)
+        self.assertTrue(any(fragment in part for command in self.ran for part in command), self.ran)
         self.assertIn(fragment, json.dumps(done), f"{text!r} -> {done}")
 
     def test_plain(self):
