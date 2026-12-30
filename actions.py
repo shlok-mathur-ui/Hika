@@ -63,6 +63,8 @@ SITES = {
     "googlemaps": "https://maps.google.com", "maps": "https://maps.google.com",
     "telegram": "https://web.telegram.org", "chatgpt": "https://chatgpt.com",
 }
+SITE_ALIAS = {"yt": "youtube", "insta": "instagram", "ig": "instagram",
+              "fb": "facebook", "wa": "whatsapp"}
 FOLDERS = {"downloads": "DOWNLOAD", "documents": "DOCUMENTS", "desktop": "DESKTOP",
            "pictures": "PICTURES", "photos": "PICTURES", "music": "MUSIC",
            "videos": "VIDEOS"}
@@ -414,7 +416,11 @@ FILLER = set("a an the my me all any some of for in on from with named called ab
 def understand(text: str, place: dict | None = None) -> dict | None:
     """Carry out a request, or return None when it is ordinary chat. place: the person's own city."""
     text = POLITE.sub("", text.strip(), count=1).strip(" .!?")
-    text = re.sub(r"[ ,]+(please|for me|now)$", "", text, flags=re.I).strip()
+    for _ in range(4):   # peel off trailing "fast", "quickly", "now", "please"...
+        shorter = re.sub(r"[ ,]+(?:please|for me|right now|now|fast(?:er)?|quick(?:ly)?|real quick|asap|immediately|pronto|pls|plz)$", "", text, flags=re.I).strip()
+        if shorter == text:
+            break
+        text = shorter
     if not text or len(text) > 200 or "\n" in text:
         return None
     text = _from_hindi(text)
@@ -716,6 +722,27 @@ def _web_search(text: str) -> dict | None:
     return _do(("url", base + quote_plus(query), "sites"))
 
 
+def _known_site(word: str) -> str | None:
+    """A website for one word, forgiving a small typo or a nickname (yt, insta)."""
+    key = _plain(word)
+    if key in SITES:
+        return SITES[key]
+    if key in SITE_ALIAS:
+        return SITES[SITE_ALIAS[key]]
+    near = difflib.get_close_matches(key, SITES, n=1, cutoff=0.8) if len(key) >= 4 else []
+    return SITES[near[0]] if near else None
+
+def _site_url(bare: str) -> str | None:
+    """Open a known site even with extra words after it ("youtube fast", "insta pls")."""
+    if url := _known_site(bare):
+        return url
+    words = bare.split()
+    if len(words) > 1:
+        first = _plain(words[0])
+        if first != "google" and (first in SITES or first in SITE_ALIAS):
+            return SITES.get(first) or SITES[SITE_ALIAS[first]]
+    return None
+
 def _open(text: str) -> dict | None:
     m = re.fullmatch(r"(open|launch|start|run|go to|visit)(?: up)? (.+)", text, re.I)
     if not m:
@@ -749,7 +776,7 @@ def _open_target(verb: str, target: str, bare: str) -> dict | None:
     matches, sure = _match_app(bare)
     if matches and sure:
         return _do(("app", matches[0][:2], "apps"))
-    if site := SITES.get(_plain(bare)):
+    if site := _site_url(bare):
         return _do(("url", site, "sites"))
     if verb not in ("open", "launch"):
         return None           # "start a story" and "run me through it" are chat
