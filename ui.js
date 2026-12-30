@@ -998,6 +998,7 @@ async function refresh() {
   $("aloud").checked = prefs.aloud;
   $("autotalk").checked = prefs.autotalk;
   showDiscord();
+  showMail();
   showAI();
   $("onscreenset").hidden = $("onscreenset").nextElementSibling.hidden = !info.can_card;
   options($("onscreen"), [["always", "Always"], ["away", "When I'm in another app"], ["never", "Never"]], prefs.onscreen, v => { setPref("onscreen", v); if (v === "never") ask("/api/card", { do: "hide" }).catch(() => {}); });
@@ -1093,6 +1094,38 @@ async function saveDiscord(link) {
   showDiscord(done.error || (info.discord ? "Saved in this computer's password store." : "Removed."));
 }
 
+const MAIL = "Use an app-password, not your normal password — your email's security settings make one "
+  + "(Gmail: turn on 2-Step Verification, then App passwords). Hika shows every draft and sends only when you press Send.";
+function showMail(note = MAIL) {
+  const m = info.mail || {};
+  $("mailset").hidden = !m.ready;
+  $("mailwho").textContent = m.address || "Your email";
+  if (m.ready && !$("mailaddress").value) $("mailaddress").value = m.address || "";
+  if (m.name && !$("mailname").value) $("mailname").value = m.name || "";
+  $("mailnote").textContent = note;
+}
+async function saveMail() {
+  const address = $("mailaddress").value.trim(), password = $("mailpassword").value,
+        name = $("mailname").value.trim(), host = $("mailhost").value.trim();
+  $("mailpassword").value = "";      // the password is never shown again
+  if (!address || !password) { showMail("Type your email and its app-password."); return; }
+  $("mailsave").disabled = true;
+  $("mailnote").textContent = "Checking your email";
+  let done;
+  try { done = await ask("/api/mail", { do: "save", address, password, name, host }); }
+  catch { done = { error: "Can't reach the app." }; }
+  $("mailsave").disabled = false;
+  if (done.mail) info.mail = done.mail;
+  showMail(done.error || (info.mail && info.mail.ready ? "Saved in this computer's password store." : ""));
+}
+async function removeMail() {
+  let done;
+  try { done = await ask("/api/mail", { do: "remove" }); } catch { done = { error: "Can't reach the app." }; }
+  if (done.mail) info.mail = done.mail;
+  $("mailpassword").value = "";
+  showMail(done.error || "Removed.");
+}
+
 /* ---------- voice mode and chat mode ---------- */
 function setMode(mode) {
   setPref("mode", mode);
@@ -1126,6 +1159,9 @@ $("tovoice").onclick = () => setMode("voice");
 $("tochat").onclick = $("type").onclick = () => setMode("chat");
 $("discordlink").onchange = () => { if ($("discordlink").value.trim()) saveDiscord($("discordlink").value); };
 $("discordforget").onclick = () => saveDiscord("");
+$("mailsave").onclick = saveMail;
+$("mailforget").onclick = removeMail;
+$("mailpassword").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); saveMail(); } };
 $("mode").onclick = () => setMode(prefs.mode === "voice" ? "chat" : "voice");
 $("towidgets").onclick = () => openSettings("widgethead");
 $("tothemes").onclick = () => openSettings("themehead");

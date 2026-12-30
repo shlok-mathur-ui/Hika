@@ -357,6 +357,14 @@
   <p id="discordnote" role="status"></p>
   <label class="set">Channel link <input id="discordlink" type="password" autocomplete="off" placeholder="Paste the webhook link"></label>
   <div class="set" id="discordset" hidden>A link is saved <button id="discordforget" type="button">Remove</button></div>
+  <h3>Email</h3>
+  <p id="mailnote" role="status"></p>
+  <label class="set">Your email <input id="mailaddress" type="email" autocomplete="off" spellcheck="false" placeholder="you@example.com"></label>
+  <label class="set">App-password <input id="mailpassword" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your email app-password"></label>
+  <label class="set">Your name <input id="mailname" type="text" autocomplete="off" maxlength="60" placeholder="For the From line (optional)"></label>
+  <label class="set">Mail server <input id="mailhost" type="text" autocomplete="off" spellcheck="false" placeholder="Only if it won't connect — e.g. smtp.example.com:587"></label>
+  <div class="row"><button id="mailsave" type="button">Set up email</button></div>
+  <div class="set" id="mailset" hidden><span id="mailwho"></span> is set up <button id="mailforget" type="button">Remove</button></div>
   <h3>Weather</h3>
   <label class="set">Your city <input id="city" type="text" placeholder="For example, Pune" maxlength="60"></label>
   <p id="citynote">Only the city name is sent, to Open-Meteo, a free weather service.</p>

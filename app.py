@@ -34,6 +34,7 @@ import hika
 import card
 import holdkey
 import keys
+import mail
 import pictures
 import media
 import quick
@@ -391,7 +392,8 @@ class Handler(BaseHTTPRequestHandler):
                 "avatars": {k: {"name": a["name"], "role": a["role"], "hue": a["hue"]}
                             for k, a in AVATARS.items()},
                 "languages": LANGUAGES, "permissions": actions.permissions(),
-                "permission_labels": actions.LABELS, "switches": actions.SWITCHES, "discord": bool(discord.load())})
+                "permission_labels": actions.LABELS, "switches": actions.SWITCHES, "discord": bool(discord.load()),
+                "mail": mail.state()})
         self._json(404, {"error": "not found"})
 
     def do_POST(self):
@@ -403,7 +405,7 @@ class Handler(BaseHTTPRequestHandler):
                 "/api/permission": self._permission,
                 "/api/hands": self._hands, "/api/thread": self._thread,
                 "/api/desktop": self._desktop, "/api/todos": self._todos,
-                "/api/hika": self._hika, "/api/discord": self._discord, "/api/guide": self._guide,
+                "/api/hika": self._hika, "/api/discord": self._discord, "/api/mail": self._mail, "/api/guide": self._guide,
                 "/api/restart": self._restart, "/api/holdkey": self._holdkey, "/api/ai": self._ai,
                 "/api/card": self._card, "/api/pictures": self._pictures}
         stops = {"/api/listen/finish": voice.listener.finish,
@@ -569,6 +571,17 @@ class Handler(BaseHTTPRequestHandler):
         except discord.DiscordError as e:
             raise actions.ActionError(str(e)) from e
         self._event(discord=bool(discord.load()))
+
+    def _mail(self, body: dict) -> None:
+        try:
+            if body.get("do") == "remove":
+                mail.remove()
+            else:
+                mail.save(body.get("address"), body.get("password"),
+                          body.get("name", ""), body.get("host", ""))
+        except mail.MailError as e:
+            raise actions.ActionError(str(e)) from e
+        self._event(mail=mail.state())
 
     def _card(self, body: dict) -> None:
         ways = {"show": lambda: card.board.show(body.get("asked"), body.get("said"), pictures.path(body.get("picture")),

@@ -27,6 +27,7 @@ import discord
 import facts
 import guide
 import hands
+import mail
 import media
 import pictures
 import quick
@@ -152,6 +153,8 @@ def _do(action: tuple) -> dict:
     """action = (kind, value, permission) plus "yes" once approved."""
     kind, value, area = action[:3]
     approved = action[-1] == "yes"
+    if kind == "mail":
+        return _send_mail(value, approved)
     level = permissions()[area]
     if level == "off":
         return {"say": f"{LABELS[area]} is turned off in Settings."}
@@ -484,16 +487,37 @@ def _discord(text: str) -> dict | None:
     return _do(("discord", words[:1].upper() + words[1:], "posts"))
 
 
+def _send_mail(value: tuple, approved: bool) -> dict:
+    """Send a drafted email from the person's own address, once they press Send."""
+    to, subject, body = value
+    need("emails")
+    if not mail.ready():
+        return {"say": "Set up your email in Settings first, then I can send it for you."}
+    if not approved:
+        return _ask(f"Send this email to {to}?", "Send it", ("mail", value, "emails", "yes"))
+    try:
+        mail.send(to, subject, body)
+    except mail.MailError as e:
+        raise ActionError(str(e)) from e
+    return {"say": "Sent."}
+
+
 def email_offer(to: str, subject: str, body: str) -> dict:
-    """A draft to look at. It opens in an email page, where the person sends it."""
+    """A draft to look at. Hika sends it when the account is set up and the person presses Send."""
     body = body.strip()[:1500]
-    mail = f"mailto:{quote(to, safe='@')}?" + urlencode({"subject": subject, "body": body}, quote_via=quote)
+    mailto = f"mailto:{quote(to, safe='@')}?" + urlencode({"subject": subject, "body": body}, quote_via=quote)
     gmail = "https://mail.google.com/mail/?" + urlencode(
         {"view": "cm", "fs": 1, "to": to, "su": subject, "body": body}, quote_via=quote)
     head = (f"To: {to}\n" if to else "") + (f"Subject: {subject}\n" if subject else "")
-    return {"say": f"Here's the draft. It isn't sent until you send it yourself.\n\n{head}\n{body}".rstrip(),
-            "choices": [_offer("Open in Gmail", ("url", gmail, "sites")),
-                        _offer("Open in email app", ("url", mail, "sites"))]}
+    can_send = bool(to) and mail.ready()
+    choices = []
+    if can_send:
+        choices.append(_offer("Send it", ("mail", (to, subject, body), "emails", "yes")))
+    choices += [_offer("Open in Gmail", ("url", gmail, "sites")),
+                _offer("Open in email app", ("url", mailto, "sites"))]
+    note = ("I'll send it from your address when you press Send." if can_send
+            else "It isn't sent until you send it yourself.")
+    return {"say": f"Here's the draft. {note}\n\n{head}\n{body}".rstrip(), "choices": choices}
 
 
 def _email(text: str) -> dict | None:
