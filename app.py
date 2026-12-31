@@ -42,6 +42,7 @@ import radio
 import screen
 import stats
 import telegram
+import contacts
 import thread
 import update
 import voice
@@ -64,7 +65,7 @@ PERSONALITY = (
 # Who the person can talk to. pitch: lower is deeper. speed: higher is faster.
 AVATARS = {
     "jarvis": {"name": APP_NAME, "role": "Assistant", "voice": "female",
-               "hue": 200, "pitch": 1.18, "speed": 1.35,
+               "hue": 200, "pitch": 1.18, "speed": 1.25,
                "manner": f"You are {APP_NAME}, a calm, capable assistant with dry wit."},
     "buddy": {"name": "Leo", "role": "Buddy", "voice": "male",
                "hue": 28, "pitch": 0.94, "speed": 1.15,
@@ -394,7 +395,7 @@ class Handler(BaseHTTPRequestHandler):
                             for k, a in AVATARS.items()},
                 "languages": LANGUAGES, "permissions": actions.permissions(),
                 "permission_labels": actions.LABELS, "switches": actions.SWITCHES, "discord": bool(discord.load()),
-                "mail": mail.state(), "telegram": telegram.state()})
+                "mail": mail.state(), "telegram": telegram.state(), "contacts": contacts.state()})
         self._json(404, {"error": "not found"})
 
     def do_POST(self):
@@ -406,7 +407,7 @@ class Handler(BaseHTTPRequestHandler):
                 "/api/permission": self._permission,
                 "/api/hands": self._hands, "/api/thread": self._thread,
                 "/api/desktop": self._desktop, "/api/todos": self._todos,
-                "/api/hika": self._hika, "/api/discord": self._discord, "/api/mail": self._mail, "/api/telegram": self._telegram, "/api/guide": self._guide,
+                "/api/hika": self._hika, "/api/discord": self._discord, "/api/mail": self._mail, "/api/telegram": self._telegram, "/api/contacts": self._contacts, "/api/guide": self._guide,
                 "/api/restart": self._restart, "/api/holdkey": self._holdkey, "/api/ai": self._ai,
                 "/api/card": self._card, "/api/pictures": self._pictures}
         stops = {"/api/listen/finish": voice.listener.finish,
@@ -582,6 +583,16 @@ class Handler(BaseHTTPRequestHandler):
         except telegram.TelegramError as e:
             raise actions.ActionError(str(e)) from e
         self._event(telegram=telegram.state())
+
+    def _contacts(self, body: dict) -> None:
+        try:
+            if body.get("do") == "remove":
+                contacts.forget(body.get("name", ""))
+            else:
+                contacts.remember(body.get("name", ""), body.get("address", ""))
+        except contacts.ContactError as e:
+            raise actions.ActionError(str(e)) from e
+        self._event(contacts=contacts.state())
 
     def _mail(self, body: dict) -> None:
         try:

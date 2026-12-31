@@ -1000,6 +1000,7 @@ async function refresh() {
   showDiscord();
   showMail();
   showTelegram();
+  showContacts();
   showAI();
   $("onscreenset").hidden = $("onscreenset").nextElementSibling.hidden = !info.can_card;
   options($("onscreen"), [["always", "Always"], ["away", "When I'm in another app"], ["never", "Never"]], prefs.onscreen, v => { setPref("onscreen", v); if (v === "never") ask("/api/card", { do: "hide" }).catch(() => {}); });
@@ -1154,6 +1155,40 @@ async function removeTelegram() {
   showTelegram(done.error || "Removed.");
 }
 
+const CONTACTS = "Teach Hika an email once and it writes to that person by name \u2014 "
+  + "say \u201cMum is mum@example.com\u201d, or add one here. Hika never guesses an address.";
+function showContacts(note = CONTACTS) {
+  const people = (info.contacts && info.contacts.people) || [];
+  $("contactsnote").textContent = note;
+  const list = $("contactlist");
+  list.textContent = "";
+  for (const person of people) {
+    const li = document.createElement("li");
+    const who = document.createElement("span");
+    who.textContent = person.name + " \u2014 " + person.address;
+    const rm = document.createElement("button");
+    rm.type = "button"; rm.textContent = "Remove";
+    rm.onclick = () => forgetContact(person.name);
+    li.append(who, rm);
+    list.append(li);
+  }
+}
+async function saveContact() {
+  const name = $("contactname").value.trim(), address = $("contactaddr").value.trim();
+  if (!name || !address) { showContacts("Type a name and an email to save it."); return; }
+  let done;
+  try { done = await ask("/api/contacts", { do: "save", name, address }); } catch { done = { error: "Can\'t reach the app." }; }
+  if (done.contacts) info.contacts = done.contacts;
+  if (!done.error) { $("contactname").value = ""; $("contactaddr").value = ""; }
+  showContacts(done.error || "Saved.");
+}
+async function forgetContact(name) {
+  let done;
+  try { done = await ask("/api/contacts", { do: "remove", name }); } catch { done = { error: "Can\'t reach the app." }; }
+  if (done.contacts) info.contacts = done.contacts;
+  showContacts(done.error || "Removed.");
+}
+
 /* ---------- voice mode and chat mode ---------- */
 function setMode(mode) {
   setPref("mode", mode);
@@ -1193,6 +1228,9 @@ $("mailpassword").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { 
 $("telegramsave").onclick = saveTelegram;
 $("telegramforget").onclick = removeTelegram;
 $("telegramtoken").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); saveTelegram(); } };
+$("contactsave").onclick = saveContact;
+$("contactname").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); saveContact(); } };
+$("contactaddr").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); saveContact(); } };
 $("mode").onclick = () => setMode(prefs.mode === "voice" ? "chat" : "voice");
 $("towidgets").onclick = () => openSettings("widgethead");
 $("tothemes").onclick = () => openSettings("themehead");

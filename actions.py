@@ -28,6 +28,7 @@ import facts
 import guide
 import hands
 import mail
+import contacts
 import media
 import pictures
 import quick
@@ -450,7 +451,7 @@ def _one(text: str) -> dict | None:
         return {"say": known}
     if plan := guide.lesson(text):
         return _do(("guide", plan, "cursor"))
-    return (_watch(text) or _remind(text) or _controls(text) or _discord(text) or _telegram(text) or _email(text) or _side_by_side(text)
+    return (_watch(text) or _remind(text) or _controls(text) or _discord(text) or _telegram(text) or _contact(text) or _email(text) or _side_by_side(text)
             or _web_search(text) or _here(text) or _music(text) or _open(text) or _find(text) or _video(text))
 
 
@@ -545,6 +546,34 @@ def email_offer(to: str, subject: str, body: str) -> dict:
     return {"say": f"Here's the draft. {note}\n\n{head}\n{body}".rstrip(), "choices": choices}
 
 
+def _contact(text: str) -> dict | None:
+    """Remember or forget an email address for a name. Hika never guesses one."""
+    forget = re.fullmatch(r"forget (?:the )?(?:e?mail(?: address)? (?:for|of) )?"
+                          r"(?P<name>[\w .'\u2019-]{1,40}?)(?:['\u2019]s)?(?: e?mail(?: address)?)?", text, re.I)
+    if forget and not contacts.ADDRESS.search(text):
+        name = forget["name"].strip()
+        if contacts.look_up(name):
+            contacts.forget(name)
+            return {"say": f"Done \u2014 I've forgotten {name}'s email."}
+        return None
+    found = contacts.ADDRESS.search(text)
+    if not found:
+        return None
+    before = text[:found.start()]
+    teach = re.fullmatch(r"(?:remember|save|add|note)?\s*(?:that )?(?P<name>[\w .'\u2019-]{1,40}?)"
+                         r"(?:['\u2019]s)?(?: e?mail(?: address)?)?\s*(?:is|are|=|:|as|->)\s*", before, re.I)
+    if not teach:
+        return None
+    name = re.sub(r"^(?:remember|save|add|note)\s+", "", teach["name"].strip(), flags=re.I).strip()
+    if not name or name.lower() in ("my", "the", "to", "it", "this", "that", "his", "her", "their", "your"):
+        return None
+    try:
+        contacts.remember(name, found[0])
+    except contacts.ContactError as e:
+        return {"say": str(e)}
+    return {"say": f"Got it \u2014 I'll remember {name}'s email ({found[0]})."}
+
+
 def _email(text: str) -> dict | None:
     """"write" in the answer means the words still have to be written, by the AI."""
     m = re.fullmatch(r"(?:(?:write|draft|compose|make|start|send|create)(?: me)? (?:an? )?(?:new )?e?mail(?: draft)?"
@@ -560,6 +589,8 @@ def _email(text: str) -> dict | None:
     if found := re.search(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", rest):
         to = found[0]
     who = "" if to else re.sub(r"^to\s+", "", rest, flags=re.I).strip()
+    if who and not to:
+        to = contacts.look_up(who)      # write to people by name
     if len(who.split()) > 4 or not (to or about or body or not rest):
         return None                    # "email is broken" is chat
     need("emails")
@@ -569,6 +600,9 @@ def _email(text: str) -> dict | None:
     done = email_offer(to, subject, body)
     if about and not body:
         done["write"] = {"to": to, "who": who, "about": about, "subject": subject}
+    if who and not to:                 # a name Hika hasn't been taught
+        done["say"] = (f"I don't have an email for {who} yet \u2014 the draft is ready. Tell me "
+                       f"\u201c{who} is name@example.com\u201d and I'll remember them, then I can send it.")
     return done
 
 

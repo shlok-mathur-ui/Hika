@@ -370,6 +370,12 @@
   <label class="set">Bot token <input id="telegramtoken" type="password" autocomplete="off" spellcheck="false" placeholder="Paste the token from @BotFather"></label>
   <div class="row"><button id="telegramsave" type="button">Set up Telegram</button></div>
   <div class="set" id="telegramset" hidden><span id="telegramwho"></span> is set up <button id="telegramforget" type="button">Remove</button></div>
+  <h3>Contacts</h3>
+  <p id="contactsnote" role="status"></p>
+  <label class="set">Name <input id="contactname" type="text" autocomplete="off" maxlength="60" placeholder="e.g. Mum, or my boss"></label>
+  <label class="set">Email <input id="contactaddr" type="email" autocomplete="off" spellcheck="false" placeholder="name@example.com"></label>
+  <div class="row"><button id="contactsave" type="button">Remember</button></div>
+  <ul id="contactlist" class="people"></ul>
   <h3>Weather</h3>
   <label class="set">Your city <input id="city" type="text" placeholder="For example, Pune" maxlength="60"></label>
   <p id="citynote">Only the city name is sent, to Open-Meteo, a free weather service.</p>
