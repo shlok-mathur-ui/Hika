@@ -61,6 +61,31 @@ def _keep(name: str, data: bytes, ending: str) -> str:
     return file.name
 
 
+
+STYLE_WORDS = [
+    (r"\banime\b", "anime"),
+    (r"\b(?:photo|photograph|photorealistic|realistic)\b", "photo"),
+    (r"\b(?:3d|three-?d|render)\b", "3d"),
+    (r"\b(?:pixel|8-?bit|16-?bit)\b", "pixel"),
+    (r"\b(?:oil painting|painting|painted|watercolou?r)\b", "paint"),
+    (r"\b(?:sketch|pencil|doodle|line art)\b", "sketch"),
+    (r"\blogo\b", "logo"),
+]
+_WIDE = re.compile(r"\b(?:wallpaper|landscape|desktop|banner|cover|header|background|widescreen)\b", re.I)
+_TALL = re.compile(r"\b(?:phone|portrait|poster|story|vertical|tall)\b", re.I)
+
+
+def hint(text: str) -> tuple[str, str]:
+    """A (style, shape) preset guessed from the words; '' / 'square' when none fits."""
+    style = ""
+    for pattern, name in STYLE_WORDS:
+        if re.search(pattern, text, re.I):
+            style = name
+            break
+    shape = "tall" if _TALL.search(text) else "wide" if _WIDE.search(text) else "square"
+    return style, shape
+
+
 def make(words, style="", shape="square") -> str:
     """Draws it, keeps it, and gives the file's name."""
     words = " ".join(words.split())[:500] if isinstance(words, str) else ""

@@ -452,7 +452,7 @@ class Handler(BaseHTTPRequestHandler):
                                   body.get("language"))
         engine, model = choose_engine(body.get("engine", "auto"))
         self._event(engine=engine, model=model)
-        if react := anime.shift(body.get("messages")):
+        if react := (anime.shift(body.get("messages")) or anime.mood(messages[-1]["content"])):
             self._event(text=react + " ")
         about = about_me(pick(AVATARS, body.get("avatar"), "jarvis")["name"],
                          pick(LANGUAGES, body.get("language"), "en") == "Hindi")
@@ -535,8 +535,9 @@ class Handler(BaseHTTPRequestHandler):
             place = None
         done = actions.understand(str(body.get("text", "")), place)
         if done and (words := done.pop("draw", None)):
+            style, shape = done.pop("style", ""), done.pop("shape", "square")
             self._event(drawing=words)
-            done = {"say": f"Here's {words}." if len(words) < 60 else "Here's your picture.", "picture": pictures.make(words)}
+            done = {"say": f"Here's {words}." if len(words) < 60 else "Here's your picture.", "picture": pictures.make(words, style, shape)}
         if done and (wish := done.pop("write", None)):
             done = self._write_email(wish, body, done)
         if done and (job := done.pop("digest", None)):

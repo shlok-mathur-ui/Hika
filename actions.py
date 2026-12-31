@@ -36,6 +36,7 @@ import pictures
 import quick
 import radio
 import reminders
+import stopwatch
 import telegram
 import thread
 import watch
@@ -442,7 +443,8 @@ def understand(text: str, place: dict | None = None) -> dict | None:
     text = _from_hindi(text)
     if words := pictures.wanted(text):
         need("pictures")
-        return {"draw": words}
+        style, shape = pictures.hint(text)
+        return {"draw": words, "style": style, "shape": shape}
     if known := facts.answer(text, place, permissions().get("lookup") != "off"):
         return known
     return _site_first(text) or _both(text) or _one(text)
@@ -453,8 +455,28 @@ def _one(text: str) -> dict | None:
         return {"say": known}
     if plan := guide.lesson(text):
         return _do(("guide", plan, "cursor"))
-    return (_watch(text) or _remind(text) or _controls(text) or _discord(text) or _telegram(text) or _contact(text) or _note(text) or _summarize(text) or _email(text) or _side_by_side(text)
+    return (_watch(text) or _stopwatch(text) or _remind(text) or _controls(text) or _discord(text) or _telegram(text) or _contact(text) or _note(text) or _summarize(text) or _email(text) or _side_by_side(text)
             or _web_search(text) or _here(text) or _music(text) or _open(text) or _find(text) or _video(text))
+
+
+def _stopwatch(text: str) -> dict | None:
+    """A plain count-up stopwatch, kept locally. Separate from timers and alarms."""
+    if re.fullmatch(r"(?:start|begin|run)(?: a| the| my)? stop ?watch|start timing", text, re.I):
+        stopwatch.start()
+        return {"say": "Stopwatch started. Say \u201cstop the stopwatch\u201d when you're done."}
+    if re.fullmatch(r"(?:stop|end|finish)(?: the| my)? stop ?watch", text, re.I):
+        if not stopwatch.running():
+            return {"say": "The stopwatch isn't running."}
+        return {"say": f"Stopped \u2014 that was {stopwatch.phrase(stopwatch.stop())}."}
+    if re.fullmatch(r"(?:reset|restart)(?: the| my)? stop ?watch", text, re.I):
+        stopwatch.start()
+        return {"say": "Stopwatch reset to zero."}
+    if re.fullmatch(r"(?:how long has it been|check(?: the| my)? stop ?watch"
+                    r"|what(?:'s| is) (?:on )?(?:the )?stop ?watch|stop ?watch|time on the stop ?watch)\??", text, re.I):
+        if not stopwatch.running():
+            return {"say": "The stopwatch isn't running. Say \u201cstart a stopwatch\u201d to begin."}
+        return {"say": f"{stopwatch.phrase(stopwatch.elapsed())} so far."}
+    return None
 
 
 def _watch(text: str) -> dict | None:

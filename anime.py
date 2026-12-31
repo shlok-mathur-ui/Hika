@@ -82,3 +82,35 @@ def shift(messages) -> str | None:
     if now == before:
         return None
     return LINES[next(_turn) % len(LINES)].format(lang=now)
+
+MOODS = [
+    (re.compile(r"^(?:hi+|hey+|hello+|yo+|sup|howdy|good (?:morning|evening|afternoon))\b.{0,20}$", re.I),
+     ["Yo! Ready when you are. \u26A1", "Hey! Let's make something happen. \U0001F525",
+      "There you are. What's the mission? \u2728"]),
+    (re.compile(r"^(?:thanks?|thank you|thx|ty|cheers|much appreciated)\b.{0,20}$", re.I),
+     ["Heh, anytime. \U0001F60E", "No sweat. \U0001F338", "Hmph \u2014 that's what I'm here for. \U0001F31F"]),
+    (re.compile(r"^(?:good ?night|night|bye+|see ya|see you|later|cya)\b.{0,15}$", re.I),
+     ["Catch you later. \U0001F319", "Rest up \u2014 we go again tomorrow. \u2728"]),
+    (re.compile(r"(?:you(?:'re| are) (?:the best|amazing|awesome|great)|well done|good job|nice (?:one|work)|love (?:it|you))", re.I),
+     ["Hmph. Of course. \u2026but thanks. \U0001F338", "Heh. I know. \U0001F60E"]),
+    (re.compile(r"(?:let'?s go+|awesome|amazing|so cool|epic|incredible|wow+|yess+|woo+)", re.I),
+     ["That's the spirit! \U0001F525", "Now we're talking. \u26A1", "Yosh! \U0001F4A5"]),
+    (re.compile(r"(?:ugh+|argh+|come on|seriously\?|so annoying|i'?m (?:tired|stuck|frustrated|stressed))", re.I),
+     ["Easy \u2014 we've got this. Deep breath. \U0001F319", "Tch. We'll crack it together. \U0001F4AA"]),
+]
+_mood_turn = itertools.count()
+
+
+def mood(text: str) -> str | None:
+    """A short in-character aside for a clear greeting, thanks, or burst of feeling.
+    Stays quiet on ordinary requests (over 60 characters) so it never talks over the answer."""
+    if not isinstance(text, str):
+        return None
+    line = text.strip()
+    if not line or len(line) > 60:
+        return None
+    for pattern, lines in MOODS:
+        if pattern.search(line):
+            return lines[next(_mood_turn) % len(lines)]
+    return None
+
