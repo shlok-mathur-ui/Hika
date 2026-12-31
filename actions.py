@@ -30,6 +30,7 @@ import hands
 import mail
 import contacts
 import notes
+import digest
 import media
 import pictures
 import quick
@@ -452,7 +453,7 @@ def _one(text: str) -> dict | None:
         return {"say": known}
     if plan := guide.lesson(text):
         return _do(("guide", plan, "cursor"))
-    return (_watch(text) or _remind(text) or _controls(text) or _discord(text) or _telegram(text) or _contact(text) or _note(text) or _email(text) or _side_by_side(text)
+    return (_watch(text) or _remind(text) or _controls(text) or _discord(text) or _telegram(text) or _contact(text) or _note(text) or _summarize(text) or _email(text) or _side_by_side(text)
             or _web_search(text) or _here(text) or _music(text) or _open(text) or _find(text) or _video(text))
 
 
@@ -585,6 +586,29 @@ def _note(text: str) -> dict | None:
     except notes.NoteError as e:
         return {"say": str(e)}
     return {"say": "Got it \u2014 I'll remember that."}
+
+
+def _summarize(text: str) -> dict | None:
+    """Summarize a web page or a local file. The AI writes the summary; the
+    page/file is only read here \u2014 Hika never makes up what's in it."""
+    m = re.fullmatch(r"(?:please\s+)?(?:summar(?:ise|ize)|sum up|tl;?dr|digest|recap"
+                     r"|give me (?:a |the )?(?:summary|gist|rundown|tldr)(?: of)?"
+                     r"|what(?:'s| is| does it) (?:in|say in)?)\s+(?:the\s+|this\s+|that\s+|my\s+)?(?P<t>.+)",
+                     text, re.I)
+    if not m:
+        return None
+    target = m["t"].strip().strip("\"'\u201c\u201d\u2018\u2019 ")
+    target = re.sub(r"\s+(?:for me|please|quickly|briefly)$", "", target, flags=re.I).strip()
+    if not target:
+        return None
+    link = re.match(r"(?:https?://|www\.)\S+|[\w.-]+\.(?:com|org|net|io|gov|edu|co|dev|ai|uk|in)\b\S*", target, re.I)
+    if link:
+        url = link.group(0).rstrip(".,)")
+        return {"say": f"Reading {url}\u2026", "digest": {"source": url, "kind": "url", "label": url}}
+    if re.search(r"[\\/]", target) or target.startswith("~") or re.search(r"\.\w{1,5}$", target):
+        label = re.split(r"[\\/]", target)[-1] or target
+        return {"say": f"Reading {label}\u2026", "digest": {"source": target, "kind": "file", "label": label}}
+    return None                       # "summarize the meeting" with no file/page: let the AI handle it
 
 
 def _contact(text: str) -> dict | None:

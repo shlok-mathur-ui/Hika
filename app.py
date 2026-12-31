@@ -44,6 +44,7 @@ import stats
 import telegram
 import contacts
 import notes
+import digest
 import thread
 import update
 import voice
@@ -538,7 +539,34 @@ class Handler(BaseHTTPRequestHandler):
             done = {"say": f"Here's {words}." if len(words) < 60 else "Here's your picture.", "picture": pictures.make(words)}
         if done and (wish := done.pop("write", None)):
             done = self._write_email(wish, body, done)
+        if done and (job := done.pop("digest", None)):
+            done = self._summarize(job, body, done)
         self._event(**(done or {"chat": True}))
+
+    def _summarize(self, job: dict, body: dict, plain: dict) -> dict:
+        """Read the page/file here, then let the AI write a faithful summary."""
+        engine, model = choose_engine(body.get("engine", "auto"))
+        try:
+            content = digest.gather(job["source"], job["kind"])
+        except digest.DigestError as e:
+            plain["say"] = str(e)
+            return plain
+        messages = [
+            {"role": "system", "content":
+                "You summarize a document or web page for the user. Give a faithful summary in three to six "
+                "short sentences. Use only what the text says; never add facts it doesn't contain. "
+                "Start straight with the summary, no preamble. "
+                f"Write in {pick(LANGUAGES, body.get('language'), 'en')}."},
+            {"role": "user", "content": f"Summarize this ({job['label']}):\n\n{content[:12000]}"}]
+        try:
+            words = "".join(ask_ai(engine, model, messages)).strip()
+        except (ChatError, keys.AppError) as e:
+            plain["say"] = f"I read {job['label']} but couldn't summarize it this time. {e}"
+            return plain
+        if not words:
+            plain["say"] = "The summary came back empty this time. Try again."
+            return plain
+        return {"say": words}
 
     def _write_email(self, wish: dict, body: dict, plain: dict) -> dict:
         """Only the subject and the first name go to the AI, never the address."""
