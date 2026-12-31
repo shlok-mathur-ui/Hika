@@ -1001,6 +1001,7 @@ async function refresh() {
   showMail();
   showTelegram();
   showContacts();
+  showNotes();
   showAI();
   $("onscreenset").hidden = $("onscreenset").nextElementSibling.hidden = !info.can_card;
   options($("onscreen"), [["always", "Always"], ["away", "When I'm in another app"], ["never", "Never"]], prefs.onscreen, v => { setPref("onscreen", v); if (v === "never") ask("/api/card", { do: "hide" }).catch(() => {}); });
@@ -1228,9 +1229,45 @@ $("mailpassword").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { 
 $("telegramsave").onclick = saveTelegram;
 $("telegramforget").onclick = removeTelegram;
 $("telegramtoken").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); saveTelegram(); } };
+
+const NOTES = "Tell Hika \u201cremember that \u2026\u201d and ask \u201cwhat did I say about \u2026\u201d later. Kept on this computer, no setup.";
+function showNotes(note = NOTES) {
+  const items = (info.notes && info.notes.notes) || [];
+  $("notesnote").textContent = note;
+  const list = $("notelist");
+  list.textContent = "";
+  for (const item of items) {
+    const li = document.createElement("li");
+    const what = document.createElement("span");
+    what.textContent = item.text;
+    const rm = document.createElement("button");
+    rm.type = "button"; rm.textContent = "Remove";
+    rm.onclick = () => forgetNote(item.id);
+    li.append(what, rm);
+    list.append(li);
+  }
+}
+async function saveNote() {
+  const text = $("notetext").value.trim();
+  if (!text) { showNotes("Type something for Hika to remember."); return; }
+  let done;
+  try { done = await ask("/api/notes", { do: "save", text }); } catch { done = { error: "Can\'t reach the app." }; }
+  if (done.notes) info.notes = done.notes;
+  if (!done.error) $("notetext").value = "";
+  showNotes(done.error || "Saved.");
+}
+async function forgetNote(id) {
+  let done;
+  try { done = await ask("/api/notes", { do: "remove", id }); } catch { done = { error: "Can\'t reach the app." }; }
+  if (done.notes) info.notes = done.notes;
+  showNotes(done.error || "Removed.");
+}
+
 $("contactsave").onclick = saveContact;
 $("contactname").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); saveContact(); } };
 $("contactaddr").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); saveContact(); } };
+$("notesave").onclick = saveNote;
+$("notetext").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); saveNote(); } };
 $("mode").onclick = () => setMode(prefs.mode === "voice" ? "chat" : "voice");
 $("towidgets").onclick = () => openSettings("widgethead");
 $("tothemes").onclick = () => openSettings("themehead");

@@ -43,6 +43,7 @@ import screen
 import stats
 import telegram
 import contacts
+import notes
 import thread
 import update
 import voice
@@ -395,7 +396,7 @@ class Handler(BaseHTTPRequestHandler):
                             for k, a in AVATARS.items()},
                 "languages": LANGUAGES, "permissions": actions.permissions(),
                 "permission_labels": actions.LABELS, "switches": actions.SWITCHES, "discord": bool(discord.load()),
-                "mail": mail.state(), "telegram": telegram.state(), "contacts": contacts.state()})
+                "mail": mail.state(), "telegram": telegram.state(), "contacts": contacts.state(), "notes": notes.state()})
         self._json(404, {"error": "not found"})
 
     def do_POST(self):
@@ -407,7 +408,7 @@ class Handler(BaseHTTPRequestHandler):
                 "/api/permission": self._permission,
                 "/api/hands": self._hands, "/api/thread": self._thread,
                 "/api/desktop": self._desktop, "/api/todos": self._todos,
-                "/api/hika": self._hika, "/api/discord": self._discord, "/api/mail": self._mail, "/api/telegram": self._telegram, "/api/contacts": self._contacts, "/api/guide": self._guide,
+                "/api/hika": self._hika, "/api/discord": self._discord, "/api/mail": self._mail, "/api/telegram": self._telegram, "/api/contacts": self._contacts, "/api/notes": self._notes, "/api/guide": self._guide,
                 "/api/restart": self._restart, "/api/holdkey": self._holdkey, "/api/ai": self._ai,
                 "/api/card": self._card, "/api/pictures": self._pictures}
         stops = {"/api/listen/finish": voice.listener.finish,
@@ -593,6 +594,16 @@ class Handler(BaseHTTPRequestHandler):
         except contacts.ContactError as e:
             raise actions.ActionError(str(e)) from e
         self._event(contacts=contacts.state())
+
+    def _notes(self, body: dict) -> None:
+        try:
+            if body.get("do") == "remove":
+                notes.forget(body.get("id") or body.get("text", ""))
+            else:
+                notes.remember(body.get("text", ""))
+        except notes.NoteError as e:
+            raise actions.ActionError(str(e)) from e
+        self._event(notes=notes.state())
 
     def _mail(self, body: dict) -> None:
         try:

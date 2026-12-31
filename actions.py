@@ -29,6 +29,7 @@ import guide
 import hands
 import mail
 import contacts
+import notes
 import media
 import pictures
 import quick
@@ -451,7 +452,7 @@ def _one(text: str) -> dict | None:
         return {"say": known}
     if plan := guide.lesson(text):
         return _do(("guide", plan, "cursor"))
-    return (_watch(text) or _remind(text) or _controls(text) or _discord(text) or _telegram(text) or _contact(text) or _email(text) or _side_by_side(text)
+    return (_watch(text) or _remind(text) or _controls(text) or _discord(text) or _telegram(text) or _contact(text) or _note(text) or _email(text) or _side_by_side(text)
             or _web_search(text) or _here(text) or _music(text) or _open(text) or _find(text) or _video(text))
 
 
@@ -544,6 +545,46 @@ def email_offer(to: str, subject: str, body: str) -> dict:
     note = ("I'll send it from your address when you press Send." if can_send
             else "It isn't sent until you send it yourself.")
     return {"say": f"Here's the draft. {note}\n\n{head}\n{body}".rstrip(), "choices": choices}
+
+
+def _note(text: str) -> dict | None:
+    """Remember, recall or forget little notes \u2014 no setup, all kept locally."""
+    explicit = re.fullmatch(r"(?:what did i (?:say|tell you|note|write)|what (?:are|were) my notes?"
+                            r"|(?:show|list|read)(?: me)? my notes?)(?:\s+(?:about|on|regarding|of))?\s*(?P<q>.*?)\??", text, re.I)
+    soft = re.fullmatch(r"(?:what do you remember|do you remember)(?:\s+(?:about|of))?\s*(?P<q>.*?)\??", text, re.I)
+    ask = explicit or soft
+    if ask:
+        q = ask["q"].strip(" ?.")
+        hits = notes.recall(q)
+        if hits:
+            shown = hits[:6]
+            body = "; ".join(n["text"] for n in shown)
+            more = f" (and {len(hits) - len(shown)} more)" if len(hits) > len(shown) else ""
+            head = "Here's what I've got" + (f" about {q}" if q else "") + ": "
+            return {"say": head + body + more + "."}
+        if explicit:
+            if not notes.everyone():
+                return {"say": "I haven't got any notes saved yet. Say \u201cremember that \u2026\u201d and I'll keep it."}
+            return {"say": (f"I don't have a note about {q}." if q else "I haven't got any notes yet.")}
+        return None                                   # soft + nothing saved: let the AI answer
+    drop = re.fullmatch(r"forget (?:the |my |that |everything |what i (?:said|told you) )?"
+                        r"(?:notes? )?(?:about |on |that )?(?P<q>.+)", text, re.I)
+    if drop and not contacts.ADDRESS.search(text) and notes.recall(drop["q"].strip(" ?.")):
+        notes.forget(drop["q"].strip(" ?."))
+        return {"say": "Done \u2014 I've forgotten that."}
+    save = re.fullmatch(r"(?:please\s+)?(?:remember|note|jot)(?: that| this| down)?[:]?\s+(?P<x>.+)"
+                        r"|(?:make a note|keep in mind|just so you know|note to self|for the record)"
+                        r"(?: that| of|:)?\s+(?P<y>.+)", text, re.I)
+    if not save:
+        return None
+    body = (save["x"] or save["y"]).strip()
+    if re.match(r"to\s+\w", body, re.I):              # "remember to call" is a reminder, not a note
+        return None
+    try:
+        notes.remember(body)
+    except notes.NoteError as e:
+        return {"say": str(e)}
+    return {"say": "Got it \u2014 I'll remember that."}
 
 
 def _contact(text: str) -> dict | None:
