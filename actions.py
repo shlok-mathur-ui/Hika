@@ -462,6 +462,8 @@ def understand(text: str, place: dict | None = None) -> dict | None:
     if not text or len(text) > 200 or "\n" in text:
         return None
     text = _from_hindi(text)
+    if board := _board_command(text):       # a recognised board takes plain requests first
+        return board
     if words := pictures.wanted(text):
         need("pictures")
         style, shape = pictures.hint(text)
@@ -922,6 +924,120 @@ def _board_close() -> dict:
         return {"say": "That board is running as Hika's body \u2014 turn it off from the body controls, not here."}
     boards.close_board()
     return {"say": "Disconnected from the board."}
+
+
+# --- plain requests for the recognised Hika sketch, only while such a board is connected ---
+
+COLORS = {"red": (255, 0, 0), "green": (0, 255, 0), "blue": (0, 0, 255), "white": (255, 255, 255),
+          "yellow": (255, 255, 0), "cyan": (0, 255, 255), "aqua": (0, 255, 255), "magenta": (255, 0, 255),
+          "pink": (255, 60, 120), "orange": (255, 90, 0), "purple": (150, 0, 255), "violet": (150, 0, 255),
+          "on": (255, 255, 255), "off": (0, 0, 0), "black": (0, 0, 0), "nothing": (0, 0, 0)}
+
+
+def _board_command(text: str) -> dict | None:
+    """Plain requests that only make sense with the Hika sketch on a connected board, such as
+    'make the light blue' or 'what's the distance'. Returns None \u2014 so the words go where they
+    normally would \u2014 unless a board running that sketch is actually connected."""
+    link = boards.board()
+    if link is None or not getattr(link, "firmware", False):
+        return None
+    if said := _firmware_command(text, link):
+        return said
+    # Two at once: the AI must not answer this, since it could claim to have moved something.
+    parts = re.split(r",? (?:and then|and|then) ", text, flags=re.I)
+    if len(parts) > 1 and all(re.match(_BOARD_WORDS, p, re.I) for p in parts):
+        return {"say": "One thing at a time for the board, please. Ask me for the first one, then the next."}
+    return None
+
+
+_BOARD_WORDS = r"(?:(?:set|make|turn|change|move|rotate|put)(?: on| off)?(?: the)? (?:rgb|led|light|lamp|servo)|servo|beep|buzz|led|rgb)\b"
+
+
+def _firmware_command(text: str, link) -> dict | None:
+    t = re.sub(r"\s+", " ", text.strip()).rstrip(" ?.!").lower()
+
+    # --- reading the sensors (no send) ---
+    if re.fullmatch(r"(?:what(?:'s| is)(?: the)?|read(?: me)?(?: the)?) distance(?: reading| sensor)?"
+                    r"|how far(?: away)? (?:is (?:it|the nearest thing))", t):
+        return _reading(link, "dist", "a distance reading", "The nearest thing is {} cm away.",
+                        gone=(-1, "Nothing is in range right now."))
+    if re.fullmatch(r"(?:what(?:'s| is)(?: the)?) light(?: level| reading| sensor)?"
+                    r"|how bright is it|read(?: me)?(?: the)? light", t):
+        return _reading(link, "light", "a light reading", "The light level is {} out of 1023.")
+    if re.fullmatch(r"(?:what(?:'s| is)(?: the)?|read(?: me)?(?: the)?) (?:pot|potentiometer|knob|dial)"
+                    r"(?: reading| value| position)?", t):
+        return _reading(link, "pot", "a knob reading", "The knob is at {} out of 1023.")
+
+    # --- the RGB light ---
+    lamp = r"(?:rgb(?: led| light)?|led(?: light)?|light|lamp)"
+    if m := (re.fullmatch(rf"(?:set|make|turn|change|switch|colou?r)(?: the)? {lamp}(?: colou?r)?(?: to)? (?P<c>[a-z]+)", t)
+             or re.fullmatch(rf"(?:turn|switch) (?P<c>on|off)(?: the)? {lamp}", t)
+             or re.fullmatch(rf"(?:the )?{lamp} (?P<c>on|off)|(?:rgb|led) (?P<c2>[a-z]+)", t)):
+        colour = m["c"] or m.groupdict().get("c2")
+        if colour in COLORS:
+            r, g, b = COLORS[colour]
+            return board_line(f"RGB {r} {g} {b}")
+    if m := re.fullmatch(r"(?:set|make)(?: the)? (?:rgb|led|light) (?:to )?(?P<r>\d{1,3}) (?P<g>\d{1,3}) (?P<b>\d{1,3})", t):
+        vals = [int(m["r"]), int(m["g"]), int(m["b"])]
+        if any(v > 255 for v in vals):
+            return {"say": "Each colour value has to be from 0 to 255."}
+        return board_line(f"RGB {vals[0]} {vals[1]} {vals[2]}")
+
+    # --- the servo ---
+    if m := re.fullmatch(r"(?:set|turn|move|rotate|put)(?: the)? servo(?: arm)?(?: to| at)? (?P<a>-?\d{1,4})(?: degrees?|°)?"
+                         r"|servo (?:to )?(?P<a2>-?\d{1,4})", t):
+        angle = int(m["a"] or m["a2"])
+        if not 0 <= angle <= 180:
+            return {"say": "The servo only turns from 0 to 180 degrees."}
+        return board_line(f"SERVO {angle}")
+
+    # --- the buzzer ---
+    if m := re.fullmatch(r"(?:beep|buzz|make a beep|sound the buzzer)"
+                         r"(?: at (?P<f>\d{2,5}) ?(?:hz)?)?(?: for (?:(?P<s>\d{1,2}(?:\.\d)?|a) ?s(?:ec(?:ond)?s?)?|(?P<ms>\d{1,5}) ?(?:ms|milliseconds?)))?", t):
+        freq = int(m["f"] or 1000)
+        ms = int(float(m["s"].replace("a", "1")) * 1000) if m["s"] else int(m["ms"] or 200)
+        if not 100 <= freq <= 5000:
+            return {"say": "The buzzer tone has to be from 100 to 5000 Hz."}
+        if not 10 <= ms <= 2000:
+            return {"say": "The beep length has to be from 10 ms to 2 seconds."}
+        return board_line(f"BEEP {freq} {ms}")
+
+    # --- the LCD (the words keep their original case) ---
+    if m := (re.fullmatch(r"(?:show|display|write|put|say)(?: the words?)? (?P<msg>.+?) on(?: the)? (?:lcd|(?:arduino|board|little|small)(?:'s)? (?:screen|display))(?: screen| display)?", text.strip(), re.I)
+             or re.fullmatch(r"lcd[ :,]+(?P<msg>.+)", text.strip(), re.I)):
+        return _lcd(m["msg"].strip(" \"'\u201c\u201d"))
+
+    # --- any other named reading the sketch prints (joyx, temp, humidity, …) ---
+    if m := re.fullmatch(r"(?:what(?:'s| is)(?: the)?|read(?: me)?(?: the)?) (?P<k>[a-z][a-z0-9_]*)(?: reading| value| level)?", t):
+        if m["k"] in link.readings:
+            return _reading(link, m["k"], f"a {m['k']} reading", m["k"] + " is {}.")
+    return None
+
+
+def _reading(link, key: str, label: str, fmt: str, gone=None) -> dict:
+    if key not in link.readings:
+        return {"say": f"The board hasn't sent {label} yet."}
+    value = link.readings[key]
+    if gone is not None and value == gone[0]:
+        say = gone[1]
+    else:
+        say = fmt.format(round(value, 2) if isinstance(value, float) else value)
+    age = round(link.age(key))
+    return {"say": say + (f" That was {age} seconds ago; the board has sent nothing newer." if age > 2 else "")}
+
+
+def _lcd(msg: str) -> dict:
+    """Two rows of up to 16 plain characters, split on " / " or |. Refuses anything the little
+    screen can't show, rather than cutting it short without saying so."""
+    rows = re.split(r"\s+/\s+|\s*\|\s*", msg, maxsplit=1)
+    top, bottom = (rows + [""])[:2]
+    top, bottom = top.strip(), bottom.strip()
+    for row in (top, bottom):
+        if not (row.isascii() and row.isprintable()) or "|" in row:
+            return {"say": "The LCD shows plain letters and numbers, so I can't put that on it."}
+        if len(row) > 16:
+            return {"say": f"Each line of the LCD holds 16 characters \u2014 \u201c{row}\u201d is {len(row)}."}
+    return board_line(f"LCD|{top}|{bottom}")
 
 
 def _contact(text: str) -> dict | None:

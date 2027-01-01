@@ -399,5 +399,172 @@ class BoardActions(unittest.TestCase):
             self.assertIsNone(actions._board("read my notes"))
 
 
+class Readings(unittest.TestCase):
+    """boards.py tracking readings and recognising the sketch, on the Link."""
+    def setUp(self):
+        boards.close_board()
+        self.master, slave = os.openpty()
+        self.link = boards.open_board("/dev/pty", fd=slave)
+
+    def tearDown(self):
+        boards.close_board()
+        try:
+            os.close(self.master)
+        except OSError:
+            pass
+
+    def test_recognises_by_ready(self):
+        self.link.observe(["READY hika-firmware"])
+        self.assertTrue(self.link.firmware)
+
+    def test_recognises_by_s_line(self):
+        self.link.observe(["S light=512 pot=300 dist=45"])
+        self.assertTrue(self.link.firmware)
+        self.assertEqual(self.link.readings, {"light": 512, "pot": 300, "dist": 45})
+
+    def test_unknown_sketch_not_recognised(self):
+        self.link.observe(["hello", "temp=21.5 humidity=60"])
+        self.assertFalse(self.link.firmware)             # generic key=value, but not the S sensors
+        self.assertEqual(self.link.readings["temp"], 21.5)
+
+    def test_key_count_is_capped(self):
+        self.link.observe([" ".join(f"k{i}=1" for i in range(200))])
+        self.assertLessEqual(len(self.link.readings), boards.MAX_KEYS)
+
+    def test_age_flags_old(self):
+        self.link.observe(["S light=1 pot=1 dist=1"])
+        self.link.read_at["dist"] -= 50
+        self.link.observe(["joyx=1"])                    # something newer, but not the distance
+        self.assertIn("50 seconds ago", actions._reading(self.link, "dist", "", "{}")["say"])
+        self.assertNotIn("ago", actions._reading(self.link, "joyx", "", "{}")["say"])
+
+    def test_cut_off_or_odd_values_are_not_readings(self):
+        self.link.observe(["dist=1234567 v=1.2.3 url?x=5 S light=1"])
+        self.assertEqual(self.link.readings, {"light": 1})
+        self.assertFalse(self.link.firmware)
+
+
+class Firmware(unittest.TestCase):
+    """The plain-language command layer, only live when a recognised board is connected."""
+    def setUp(self):
+        boards.close_board()
+        self.master, slave = os.openpty()
+        self.link = boards.open_board("/dev/pty", fd=slave)
+        self.link.observe(["READY hika-firmware", "S light=512 pot=300 dist=45"])
+        self.perms = {k: "allow" for k in actions.PERMISSIONS} | {"shell": "ask"} | \
+                     {k: "allow" for k in actions.SWITCHES}
+
+    def tearDown(self):
+        boards.close_board()
+        try:
+            os.close(self.master)
+        except OSError:
+            pass
+
+    def on(self):
+        return mock.patch.object(actions, "permissions", return_value={**self.perms, "devices": "allow"})
+
+    def wire(self):
+        """What reached the board, after agreeing to the first send."""
+        return os.read(self.master, 200)
+
+    def test_distance_reading(self):
+        with self.on():
+            self.assertEqual(actions.understand("what's the distance")["say"], "The nearest thing is 45 cm away.")
+
+    def test_distance_nothing_in_range(self):
+        self.link.observe(["S light=1 pot=1 dist=-1"])
+        with self.on():
+            self.assertIn("Nothing is in range", actions.understand("how far away is it")["say"])
+
+    def test_light_and_knob(self):
+        with self.on():
+            self.assertIn("512 out of 1023", actions.understand("how bright is it")["say"])
+            self.assertIn("300 out of 1023", actions.understand("what's the knob")["say"])
+
+    def test_generic_named_reading(self):
+        self.link.observe(["joyx=512 joyy=7"])
+        with self.on():
+            self.assertEqual(actions.understand("what's the joyx")["say"], "joyx is 512.")
+
+    def test_make_the_light_blue_asks_then_sends(self):
+        with self.on():
+            r = actions.understand("make the light blue")
+            self.assertTrue(r["confirm"])
+            actions.press(r["choices"][0]["id"])
+        self.assertEqual(self.wire(), b"RGB 0 0 255\n")
+
+    def test_servo_and_range(self):
+        with self.on():
+            self.assertIn("SERVO 90", actions.understand("turn the servo to 90")["say"])
+            self.assertIn("0 to 180", actions.understand("turn the servo to 200")["say"])
+
+    def test_rgb_numeric_range(self):
+        with self.on():
+            self.assertIn("0 to 255", actions.understand("set the led to 300 0 0")["say"])
+
+    def test_beep_range(self):
+        with self.on():
+            self.assertIn("100 to 5000", actions.understand("beep at 40 for 100 ms")["say"])
+            self.assertIn("BEEP", actions.understand("beep at 1000 for 200 ms")["say"])
+
+    def test_lcd_two_rows(self):
+        with self.on():
+            self.assertIn("LCD|hi|there", actions.understand("show hi / there on the lcd")["say"])
+
+    def test_lcd_too_long_refused(self):
+        with self.on():
+            self.assertIn("16 characters", actions.understand("show this line is way too long on the lcd")["say"])
+
+    def test_lcd_non_ascii_refused(self):
+        with self.on():
+            self.assertIn("plain letters", actions.understand("show café ☺ on the lcd")["say"])
+
+    def test_distance_to_a_place_is_not_a_board_command(self):
+        with self.on():
+            self.assertIsNone(actions._board_command("what's the distance to delhi"))
+
+    def test_everyday_requests_keep_their_meaning(self):
+        for text in ("show my photos on the screen", "say hello on the screen", "write a poem on the screen", "what's the brightness",
+                     "set the colour to red", "what's the range", "light mode", "light blue", "screen brightness 50", "make a sound"):
+            self.assertIsNone(actions._board_command(text), text)
+
+    def test_more_ways_to_say_it(self):
+        self.link.sent = True
+        with self.on():
+            for text, line in (("turn off the light", "RGB 0 0 0"), ("change the light to red", "RGB 255 0 0"), ("beep for 2 seconds", "BEEP 1000 2000"),
+                               ("show 24/7 on the lcd", "LCD|24/7|"), ("servo 45", "SERVO 45")):
+                self.assertTrue(actions.understand(text)["sent"], text)
+                self.assertEqual(self.wire().decode(), line + "\n")
+
+    def test_what_it_cannot_do_is_said_not_left_to_the_ai(self):
+        with self.on():
+            for text, word in (("turn the servo to -10", "0 to 180"), ("beep for 5 seconds", "2 seconds"), ("show a|b|c on the lcd", "plain letters"),
+                               ("make the light blue and beep", "One thing"), ("turn the servo to 90 and beep", "One thing")):
+                self.assertIn(word, actions.understand(text)["say"])
+
+    def test_commands_dead_without_a_board(self):
+        boards.close_board()
+        self.assertIsNone(actions._board_command("make the light blue"))
+        self.assertIsNone(actions._board_command("what's the distance"))
+
+    def test_commands_dead_for_unknown_sketch(self):
+        boards.close_board()
+        self.master2, slave = os.openpty()
+        boards.open_board("/dev/pty2", fd=slave)         # connected, but not the Hika sketch
+        self.assertIsNone(actions._board_command("make the light blue"))
+        os.close(self.master2)
+
+    def test_body_owned_board_reads_but_wont_take_commands(self):
+        boards.close_board()
+        self.master3, slave = os.openpty()
+        link = boards.open_board("/dev/pty3", fd=slave, owner="hika-body")
+        link.observe(["S light=9 pot=9 dist=9"])
+        with self.on():
+            self.assertIn("9 cm away", actions.understand("what's the distance")["say"])   # read: fine
+            self.assertIn("Hika's body", actions.understand("make the light blue")["say"])  # send: refused
+        os.close(self.master3)
+
+
 if __name__ == "__main__":
     unittest.main()

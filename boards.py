@@ -18,6 +18,7 @@ import errno
 import fcntl
 import glob
 import os
+import re
 import secrets
 import select
 import termios
@@ -125,6 +126,12 @@ _guard = threading.RLock()         # opening and closing happen one at a time
 _offers: dict[str, tuple] = {}     # one-time connection tokens -> (path, baud, name, when)
 OFFER_LIFE = 300                   # seconds a connection offer stays good
 LINE = 200                         # the longest line that can be sent
+# Readings the board prints, like "S light=512 pot=300 dist=45" or "joyx=512 joyy=498". Board
+# output is untrusted, so the number of keys kept and their sizes are capped.
+_KV = re.compile(r"(?<!\S)([A-Za-z][A-Za-z0-9_]{0,23})=(-?\d{1,6}(?:\.\d{1,3})?)(?=[\s,;]|$)")
+MAX_KEYS = 40
+READY = "READY hika-firmware"
+_SENSORS = {"light", "pot", "dist"}   # a well-formed S line with these means the Hika sketch
 
 
 class BoardError(Exception):
@@ -160,6 +167,9 @@ class Link:
         self.key = secrets.token_urlsafe(8)              # tells this connection from any later one
         self.sent = False                                # has the person agreed to a send on it yet
         self.closed = False
+        self.readings: dict[str, float] = {}             # latest key=value the board printed
+        self.read_at: dict[str, float] = {}              # when each came, so an old one can be flagged
+        self.firmware = False                            # running the recognised Hika sketch
         self._lock = threading.Lock()                    # never use the file after it is closed
         if fd is None:
             try:
@@ -238,6 +248,31 @@ class Link:
                 if time.monotonic() > until:
                     raise BoardError("The board isn't taking what I send. Only part of it may have arrived.")
                 time.sleep(0.02)
+
+    def observe(self, lines) -> None:
+        """Keep the latest key=value readings and notice the Hika sketch. Board output is
+        untrusted: only short number values are kept, and the set of keys is capped. These
+        live on the connection, so they vanish when it closes."""
+        for line in lines:
+            s = line.strip()
+            if s == READY:
+                self.firmware = True
+                continue
+            body = s[2:] if s[:2] == "S " else s
+            pairs = _KV.findall(body)
+            if not pairs:
+                continue
+            for k, v in pairs[:MAX_KEYS]:
+                if len(self.readings) >= MAX_KEYS and k not in self.readings:
+                    continue                             # full: don't let a flood add new keys
+                self.readings[k] = float(v) if "." in v else int(v)
+                self.read_at[k] = time.monotonic()
+            if s[:2] == "S " and _SENSORS <= {k for k, _ in pairs}:
+                self.firmware = True
+
+    def age(self, key: str) -> float:
+        """Seconds since this reading last arrived."""
+        return time.monotonic() - self.read_at[key]
 
     def close(self) -> None:
         with self._lock:
@@ -338,6 +373,7 @@ def stream(link: Link, on_text, on_wait=lambda: None) -> str:
                 lines.append(buf[:4000])
                 buf = buf[4000:]
             if lines:
+                link.observe(lines)                      # track readings and recognise the sketch
                 show(lines)
         if idle:
             quiet = time.monotonic()
