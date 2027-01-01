@@ -261,7 +261,7 @@ function shellView(shell, body) {
     approve.addEventListener("click", () => run(false));
     session.addEventListener("click", () => run(true));
     deny.addEventListener("click", () => { btns.remove(); out.append(make("span", "dim", "(not run)")); });
-    btns.append(approve, session, deny);
+    btns.append(approve, ...(shell.once ? [] : [session]), deny);
     box.append(btns);
   }
   body.append(box);

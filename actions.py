@@ -34,6 +34,7 @@ import digest
 import files
 import terminal
 import machine
+import git
 import media
 import pictures
 import quick
@@ -442,6 +443,8 @@ FILLER = set("a an the my me all any some of for in on from with named called ab
 
 def understand(text: str, place: dict | None = None) -> dict | None:
     """Carry out a request, or return None when it is ordinary chat. place: the person's own city."""
+    if typed := _typed_git(text.strip()):            # before any tidying: the dot in "git add ." matters
+        return _git(typed) or _typed(typed)
     text = POLITE.sub("", text.strip(), count=1).strip(" .!?")
     for _ in range(4):   # peel off trailing "fast", "quickly", "now", "please"...
         shorter = re.sub(r"[ ,]+(?:please|for me|right now|now|fast(?:er)?|quick(?:ly)?|real quick|asap|immediately|pronto|pls|plz)$", "", text, flags=re.I).strip()
@@ -465,7 +468,7 @@ def _one(text: str) -> dict | None:
         return {"say": known}
     if plan := guide.lesson(text):
         return _do(("guide", plan, "cursor"))
-    return (_watch(text) or _stopwatch(text) or _remind(text) or _controls(text) or _discord(text) or _telegram(text) or _contact(text) or _note(text) or _terminal(text) or _machine(text) or _file(text) or _summarize(text) or _email(text) or _side_by_side(text)
+    return (_watch(text) or _stopwatch(text) or _remind(text) or _controls(text) or _discord(text) or _telegram(text) or _contact(text) or _note(text) or _git(text) or _terminal(text) or _machine(text) or _file(text) or _summarize(text) or _email(text) or _side_by_side(text)
             or _web_search(text) or _here(text) or _music(text) or _open(text) or _find(text) or _video(text))
 
 
@@ -687,6 +690,76 @@ def _terminal(text: str) -> dict | None:
         if m and (command := m["c"].strip()):
             return {"shell": {"command": command}}
     return None
+
+
+def _git(text: str) -> dict | None:
+    """A git request. A look is one of git.py's own fixed commands; everything else is marked
+    to ask first. What the person typed is kept exactly, never invented by the AI. "plain"
+    marks words that mean git only when the terminal is in a repo."""
+    text = text.strip()
+    low = re.sub(r"\s+", " ", text).rstrip(" ?.!").lower()
+
+    def look(command):
+        return {"git": {"command": command, "read": True, "plain": not re.search(r"\b(?:git|commits?|branch(?:es)?)\b", low)}}
+
+    def write(command):
+        return {"git": {"command": command, "read": False, "plain": not re.search(r"\b(?:git|commit|branch)\b", low)}}
+
+    # --- looking at the repo ---
+    if re.fullmatch(r"(?:git )?status|what(?:'s| has| is)? changed|any (?:uncommitted )?changes|anything changed", low):
+        return look(git.LOOKS["status"])
+    if re.fullmatch(r"git diff --staged|staged (?:changes|diff)|what'?s staged", low):
+        return look(git.LOOKS["staged"])
+    if re.fullmatch(r"(?:git )?diff|show (?:me )?(?:the )?(?:git )?diff|what did i change|show (?:me )?(?:my )?changes", low):
+        return look(git.LOOKS["diff"])
+    if m := re.fullmatch(r"(?:show (?:me )?(?:the )?)?(?:last|recent) ([1-9]\d{0,3}) commits", low):
+        return look(f"git log --oneline -{m[1]}")
+    if re.fullmatch(r"git log|show (?:me )?(?:the )?(?:git |commit )(?:log|history)|commit history|(?:recent|last) commits", low):
+        return look(git.LOOKS["log"])
+    if re.fullmatch(r"(?:what|which) branch(?: am i on)?|current branch|git branch --show-current", low):
+        return look(git.LOOKS["branch"])
+    if re.fullmatch(r"git branch(?: -a| --all)?|(?:list |show )?branches|what branches(?: are there)?", low):
+        return look(git.LOOKS["branches"])
+    if re.fullmatch(r"git remotes?|(?:list |show )(?:git )?remotes?", low):
+        return look(git.LOOKS["remotes"])
+
+    # --- changing the repo: always asks first ---
+    said = r"(?:with (?:the )?message |saying )"
+    if m := (re.fullmatch(rf"(?:git )?commit (?:{said}|-m )?([\"'])(?P<m>.+)\1[.!]?", text, re.I | re.S)
+             or re.fullmatch(rf"(?:git )?commit {said}(?P<m>.+)", text, re.I | re.S)):
+        return write(git.commit(m["m"].strip()))
+    if low in ("commit", "git commit", "commit my changes", "commit changes"):
+        return {"say": 'What should the commit message be? For example: commit "fix the login bug"'}
+    if re.fullmatch(r"(?:git add|stage|add)(?: -a| all| everything| my changes| all changes)", low):
+        return write("git add -A && git status --short")       # shows what is now in
+    if re.fullmatch(r"(?:git )?push(?: changes| it)?", low):
+        return write("git push")
+    if re.fullmatch(r"(?:git )?pull(?: changes)?", low):
+        return write("git pull")
+    if re.fullmatch(r"(?:git )?fetch", low):
+        return write("git fetch")
+    if re.fullmatch(r"(?:git )?stash(?: (?:my )?changes)?", low):
+        return write("git stash")
+    name = r"(?P<b>\w[\w./+-]*?)[?.!]?"                        # never starts with "-", which git would obey
+    if m := re.fullmatch(rf"(?:create|make|new)(?: a)?(?: new)? branch (?:called |named )?{name}", text, re.I):
+        return write(f"git switch -c {m['b']}")
+    if m := re.fullmatch(rf"(?:checkout|(?:switch|change) to)(?: the)? branch {name}", text, re.I):
+        return write(f"git switch {m['b']}")                   # unlike checkout, can't overwrite a file
+
+    return None
+
+
+def _typed_git(text: str) -> str:
+    """The text when it is a git command typed out, else "". A question about git is chat."""
+    command = (r"git (?:-\S.*|(?:add|am|apply|archive|bisect|blame|branch|cat-file|checkout|cherry-pick|clean|clone|commit|config"
+               r"|describe|diff|fetch|format-patch|gc|grep|init|log|ls-files|merge|mv|pull|push|rebase|reflog|remotes?|reset|restore"
+               r"|rev-parse|revert|rm|shortlog|show|stash|status|submodule|switch|tag|worktree)(?:[\s;&|].*)?)")
+    return text if len(text) <= 1000 and not text.endswith("?") and "\n" not in text and re.fullmatch(command, text) else ""
+
+
+def _typed(command: str) -> dict:
+    """Any other git command the person typed, exactly as typed: always asks."""
+    return {"git": {"command": command, "read": False, "plain": False}}
 
 
 def _machine(text: str) -> dict | None:

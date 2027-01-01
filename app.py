@@ -48,6 +48,7 @@ import notes
 import digest
 import files
 import terminal
+import git
 import thread
 import update
 import voice
@@ -614,25 +615,53 @@ class Handler(BaseHTTPRequestHandler):
             done = self._file(task, body, done)
         if done and (task := done.pop("shell", None)):
             done = self._shell(task, body, done)
+        if done and (task := done.pop("git", None)):
+            done = self._git(task, body, done)
         self._event(**(done or {"chat": True}))
 
-    def _shell(self, task: dict, body: dict, plain: dict) -> dict:
-        """Stage a command the person named and ask before running it. The command is
-        never run here — only a one-time token is handed back; the run happens, streaming,
-        on /api/terminal once the page sends that token (an approval)."""
-        try:
-            actions.need("shell")
-        except actions.ActionError as e:
-            return {"say": str(e)}
-        command = str(task.get("command", ""))
-        termid = terminal.current()
+    def _stage_command(self, termid: str, command: str, read: bool = False) -> dict:
+        """Hold a command and hand the page a one-time token for it. A read-only command
+        runs on its own (the page auto-sends the token); anything else waits for a yes.
+        The command is never run here — the run happens, streaming, on /api/terminal."""
         try:
             token = terminal.stage(termid, command)
         except terminal.TerminalError as e:
             return {"say": str(e)}
-        return {"say": f"Run this in Terminal 1, in {terminal.folder(termid)}?",
+        if read:
+            say, trusted, quiet = f"Running `{command}` in {terminal.folder(termid)}…", True, True
+        else:
+            say, trusted, quiet = f"Run this in Terminal 1, in {terminal.folder(termid)}?", terminal.allowed(termid, command), False
+        return {"say": say, "quiet": quiet,
                 "shell": {"command": command, "token": token, "term": "Terminal 1",
-                          "cwd": terminal.folder(termid), "trusted": terminal.allowed(termid, command)}}
+                          "cwd": terminal.folder(termid), "trusted": trusted,
+                          "once": terminal.once(command)}}
+
+    def _shell(self, task: dict, body: dict, plain: dict) -> dict:
+        """Stage a command the person named and ask before running it."""
+        try:
+            actions.need("shell")
+        except actions.ActionError as e:
+            return {"say": str(e)}
+        return self._stage_command(terminal.current(), str(task.get("command", "")))
+
+    def _git(self, task: dict, body: dict, plain: dict) -> dict | None:
+        """A git request. Only git.py's own looks run on their own; the rest asks first."""
+        termid = terminal.current()
+        folder, command = terminal.path(termid), str(task.get("command", ""))
+        here = git.inside(folder)
+        if task.get("plain") and not here:
+            return None                              # just words, such as "what's changed"
+        try:
+            actions.need("shell")
+        except actions.ActionError as e:
+            return {"say": str(e)}
+        if not here:
+            return {"say": f"{terminal.folder(termid)} isn't a git repository. "
+                           "Open one in the terminal first, like: run `cd my-project`"}
+        done = self._stage_command(termid, command, read=task.get("read") is True and git.may_look(command, folder))
+        if command == "git push" and (to := git.push_target(folder)) and "shell" in done:
+            done["say"] += f" It uploads to {to}."
+        return done
 
     def _terminal(self, body: dict) -> None:
         """Run an approved command, streaming its output. Reached only with a token the

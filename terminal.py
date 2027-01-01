@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import codecs
 import os
+import re
 import secrets
 import select
 import signal
@@ -79,6 +80,11 @@ def folder(termid: str) -> str:
     return _short(_cwd(termid))
 
 
+def path(termid: str) -> Path:
+    """The real folder the terminal is in — for checking things like whether it's a repo."""
+    return _cwd(termid)
+
+
 # ---- approval (a command runs only once its one-time token comes back) -------
 
 def check(command) -> str:
@@ -112,9 +118,15 @@ def take(token) -> tuple[str, str]:
     return termid, command
 
 
+def once(command: str) -> bool:
+    """True for git: the same command does something different each time, so each asks."""
+    return bool(re.search(r"\bgit\b", command))
+
+
 def allow(termid: str, command: str) -> None:
     """Don't ask again for exactly this command in exactly this folder, until the app closes."""
-    _allowed.add((_cwd(termid), command))
+    if not once(command):
+        _allowed.add((_cwd(termid), command))
 
 
 def allowed(termid: str, command: str) -> bool:
@@ -179,7 +191,7 @@ def run(termid: str, command: str, on_line, on_wait=lambda: None) -> int:
         # The last folder comes back through a pipe of its own, never mixed with the output.
         ends = list(os.pipe())
         wrapped = f"trap 'printf %s \"$PWD\" >&{ends[1]}' EXIT\n{command}"
-        env = {**os.environ, "PAGER": "cat", "GIT_PAGER": "cat", "TERM": "dumb"}
+        env = {**os.environ, "PAGER": "cat", "GIT_PAGER": "cat", "TERM": "dumb", "GIT_TERMINAL_PROMPT": "0"}
         try:
             proc = subprocess.Popen(
                 ["bash", "-c", wrapped], cwd=str(s["cwd"]), stdin=subprocess.DEVNULL,

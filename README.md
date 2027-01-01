@@ -57,6 +57,13 @@ nothing runs longer than two minutes. Commands run as you, so they can change or
 files. The output is not sent to the AI. Turn the terminal off under *What Hika can do* in
 Settings.
 
+### Git
+
+In a project folder, ask *what's changed*, *show my changes*, *last 5 commits* or *what branch am
+I on*, and Hika shows it straight away. If the project's own settings could start another program,
+Hika asks first. Anything that changes the project, such as *commit "fix the login bug"*, *push*
+or a git command you type, shows the exact command and waits for your yes, every time.
+
 ## Music, windows, Discord and email
 
 Music comes from [Radio Browser](https://www.radio-browser.info), a free public list;
