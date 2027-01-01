@@ -41,8 +41,12 @@ WebKit (most non-Linux systems) it opens in your browser instead; use
 - `index.html`, `style.css`, `ui.js`: everything you see. `themes.js` has the themes
   and `widgets.js` the home screen.
 
-Files that can run as programs always need a yes before they open. Requests about
-this computer are never sent to the online AI. Permissions are in Settings.
+Files that can run as programs always need a yes before they open. Requests that act
+on this computer — open, find, controls — are handled here and never sent to the
+online AI. Two things do send text to the AI, which may be the free online service:
+summarizing a file or page sends that text, and a chat falls back to the online
+service if your local model can't answer (Hika tells you when it does). Permissions
+are in Settings.
 
 ## Music, windows, Discord and email
 

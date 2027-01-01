@@ -884,7 +884,7 @@ function paint() {
   $("enginenote").textContent = own ? `Chats go to ${own.name}, with your key. Change it under AI apps at the top.`
     : online
     ? "Chats go to Pollinations, a free online service. Leave out passwords and private details. Open and find requests stay on this computer."
-    : info.local_model ? "Chats stay on this computer."
+    : info.local_model ? "Chats stay on this computer \u2014 unless the local model can't answer, when Hika falls back to the free online service (Pollinations) and tells you."
     : "Start Ollama with a model, or choose Online.";
   const heard = info.languages[prefs.replies];
   $("voicenote").textContent = !info.can_listen ? "No speech tools found on this computer, so the mic is hidden."

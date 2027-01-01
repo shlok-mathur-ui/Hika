@@ -101,5 +101,29 @@ class ResilientTests(unittest.TestCase):
                 list(app.ask_resilient([("local", "tiny"), ("online", "openai")], []))
 
 
+class SummarizeNoticeTests(unittest.TestCase):
+    """Be honest when a file from this computer is summarized by the online service."""
+
+    def summary(self, kind, chain):
+        h = app.Handler.__new__(app.Handler)                 # skip the socket __init__
+        with mock.patch.object(app.digest, "gather", return_value="file body"), \
+             mock.patch.object(app, "engine_chain", return_value=chain), \
+             mock.patch.object(app, "ask_ai", lambda e, m, msgs: iter(["a summary"])):
+            return h._summarize({"source": "/x.txt", "kind": kind, "label": "x.txt"}, {}, {})["say"]
+
+    def test_local_file_summarized_online_is_announced(self):
+        say = self.summary("file", [("online", app.ONLINE_MODEL)])
+        self.assertTrue(say.startswith("(This file's text was sent to the free online service"))
+        self.assertIn("a summary", say)
+
+    def test_local_file_summarized_on_device_is_not_announced(self):
+        say = self.summary("file", [("local", "tiny")])
+        self.assertEqual(say, "a summary")
+
+    def test_a_web_page_needs_no_such_notice(self):
+        say = self.summary("url", [("online", app.ONLINE_MODEL)])
+        self.assertEqual(say, "a summary")
+
+
 if __name__ == "__main__":
     unittest.main()

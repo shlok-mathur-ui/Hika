@@ -341,7 +341,7 @@ def _engine_words(engine: str) -> str:
     """A plain name for a whisper like '(using the offline model)'."""
     if engine in keys.APPS:
         return keys.APPS[engine]["name"]
-    return "the offline model" if engine == "local" else "the free model"
+    return "the offline model" if engine == "local" else "the free online service"
 
 
 def engine_chain(wanted: str) -> list[tuple[str, str]]:
@@ -619,14 +619,20 @@ class Handler(BaseHTTPRequestHandler):
                 "Start straight with the summary, no preamble. "
                 f"Write in {pick(LANGUAGES, body.get('language'), 'en')}."},
             {"role": "user", "content": f"Summarize this ({job['label']}):\n\n{content[:12000]}"}]
+        used = {}
         try:
-            words = ask_all(body.get("engine", "auto"), messages).strip()
+            words = "".join(ask_resilient(
+                engine_chain(body.get("engine", "auto")), messages,
+                lambda engine, model, changed: used.update(engine=engine))).strip()
         except (ChatError, keys.AppError) as e:
             plain["say"] = f"I read {job['label']} but couldn't summarize it this time. {e}"
             return plain
         if not words:
             plain["say"] = "The summary came back empty this time. Try again."
             return plain
+        # Be honest when a file from this computer went to the free online service.
+        if job["kind"] == "file" and used.get("engine") == "online":
+            words = f"(This file's text was sent to the free online service to summarize.)\n\n{words}"
         return {"say": words}
 
     def _write_email(self, wish: dict, body: dict, plain: dict) -> dict:
