@@ -91,6 +91,22 @@ class SafetyAndIO(unittest.TestCase):
         leftovers = [p.name for p in self.home.iterdir() if ".saving" in p.name]
         self.assertEqual(leftovers, [])                 # no half-written temp file left behind
 
+    def test_replacing_keeps_who_may_read_or_run_the_file(self):
+        for name, mode in (("diary.txt", 0o600), ("run.sh", 0o755)):
+            (self.home / name).write_text("old", "utf-8")
+            (self.home / name).chmod(mode)
+            files.write(self.at(name), "new")
+            self.assertEqual((self.home / name).stat().st_mode & 0o777, mode)
+            self.assertEqual((self.home / name).read_text("utf-8"), "new")
+
+    def test_a_new_file_gets_the_usual_mode(self):
+        (self.home / "made.txt").write_text("x", "utf-8")
+        files.write(self.at("saved.txt"), "x")
+        self.assertEqual((self.home / "saved.txt").stat().st_mode, (self.home / "made.txt").stat().st_mode)
+
+    def test_a_bare_name_means_the_home_folder(self):
+        self.assertEqual(files.plan("notes.txt", "x")["path"], self.at("notes.txt"))
+
     def test_write_obeys_the_same_guards(self):
         with self.assertRaisesRegex(files.FileError, "home folder"):
             files.write("/tmp/evil.sh", "rm -rf")
@@ -153,6 +169,14 @@ class AppWiring(unittest.TestCase):
             self.handler()._file({"op": "write", "path": "x.py"},
                                  {"prior": "Here:\n```py\nprint(2)\n```"}, {})
         self.assertEqual(seen, {"path": "x.py", "content": "print(2)"})
+
+    def test_reading_stops_when_files_are_switched_off(self):
+        off = actions.permissions() | {"files": "off"}
+        with mock.patch.object(actions, "permissions", return_value=off), \
+             mock.patch.object(files, "show") as show:
+            out = self.handler()._file({"op": "read", "path": "~/x.txt"}, {}, {})
+        show.assert_not_called()
+        self.assertIn("turned off in Settings", out["say"])
 
     def test_a_file_problem_is_shown_plainly(self):
         with mock.patch.object(app.files, "show", side_effect=files.FileError("no such thing")):

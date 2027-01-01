@@ -617,13 +617,14 @@ class Handler(BaseHTTPRequestHandler):
         content for a save is the previous reply the page sends, never invented here."""
         try:
             if task["op"] == "read":
+                actions.need("files")
                 label, text = files.show(task["path"])
                 return {"say": f"{label}\n\n```\n{text}\n```", "quiet": True}
             content = task.get("text")
             if content is None:                      # "save that as …": the previous reply
                 content = files.code_only(str(body.get("prior", "")))
             return actions.offer_write(task["path"], content)
-        except files.FileError as e:
+        except (files.FileError, actions.ActionError) as e:
             return {"say": str(e)}
 
     def _summarize(self, job: dict, body: dict, plain: dict) -> dict:

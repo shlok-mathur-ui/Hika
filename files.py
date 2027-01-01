@@ -42,7 +42,8 @@ def _checked(path) -> Path:
     """Resolve a path and refuse anything outside home or anything private-looking."""
     if not isinstance(path, str) or not path.strip():
         raise FileError("Tell me the file path.")
-    real = Path(path.strip()).expanduser().resolve()    # follows .. and symlinks
+    # A bare name means the home folder, not wherever the app was started from.
+    real = (HOME / Path(path.strip()).expanduser()).resolve()    # follows .. and symlinks
     if real != HOME and HOME not in real.parents:
         raise FileError("I can only touch files inside your home folder.")
     if SECRET.search(real.as_posix()):
@@ -89,13 +90,29 @@ def plan(path, content) -> dict:
             "exists": real.is_file(), "lines": content.count("\n") + 1}
 
 
+def _umask() -> int:
+    """What a new file's mode leaves out, read without changing it for other threads."""
+    try:
+        for line in Path("/proc/self/status").read_text().splitlines():
+            if line.startswith("Umask:"):
+                return int(line.split()[1], 8)
+    except OSError:
+        pass                                            # not Linux
+    return 0o022
+
+
 def write(path, content) -> str:
     """Write the file, replacing any that's there. Call only after plan() and a yes."""
     info = plan(path, content)                          # re-check at the moment of writing
     real = Path(info["path"])
     tmp = real.with_name(f".{real.name}.saving")
     try:
+        # A replaced file keeps who may read or run it; a new one gets the usual mode.
+        mode = real.stat().st_mode & 0o777 if info["exists"] else 0o666 & ~_umask()
+        tmp.unlink(missing_ok=True)
+        tmp.touch(0o600)                                # private until it has its final mode
         tmp.write_text(content, "utf-8")
+        tmp.chmod(mode)
         tmp.replace(real)                               # atomic swap — never a half file
     except OSError as e:
         tmp.unlink(missing_ok=True)
