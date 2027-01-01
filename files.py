@@ -122,8 +122,9 @@ def write(path, content) -> str:
 
 
 # Prose kinds keep the whole reply; code kinds get just the matching code block.
-PROSE = {"md", "markdown", "txt", "rst", "log", "csv", "tsv"}
+PROSE = {"md", "markdown", "txt", "rst", "log"}
 LANGS = {
+    "csv": {"csv"}, "tsv": {"tsv"},
     "py": {"python", "py", "python3"}, "js": {"javascript", "js", "node"},
     "ts": {"typescript", "ts"}, "sh": {"bash", "sh", "shell", "zsh", "console"},
     "html": {"html"}, "htm": {"html"}, "xml": {"xml"}, "json": {"json"},
@@ -134,7 +135,7 @@ LANGS = {
 
 def _blocks(text: str) -> list[tuple[str, str]]:
     """Every fenced ``` block as (language tag in lower case, code)."""
-    return [(m.group(1).strip().lower(), m.group(2).strip())
+    return [(m.group(1).strip().lower(), re.sub(r"\A(?:[ \t]*\n)+", "", m.group(2)).rstrip())   # the first line keeps its indent
             for m in re.finditer(r"```([^\n`]*)\n(.*?)```", text, re.S)]
 
 
@@ -150,6 +151,8 @@ def content_for(reply, ext) -> str:
             raise FileError("There's nothing to save.")
         return reply
     blocks = _blocks(reply)
+    if ext in ("csv", "tsv") and not blocks and reply:
+        return reply                                    # a bare table, with nothing around it
     wanted = LANGS.get(ext)
     # A block fits when its tag matches the extension, or it has no tag at all.
     picks = [code for lang, code in blocks

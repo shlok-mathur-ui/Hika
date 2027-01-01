@@ -229,7 +229,7 @@ async function copyText(s) {
 // A file's contents, shown exactly as they are: textContent, so ``` and * in the file
 // are never read as chat formatting, and a <pre> keeps every line break.
 function fileView(text) {
-  const pre = make("pre", "file");
+  const box = make("div", "filebox"), pre = make("pre");
   pre.append(make("code", "", text));
   const copy = make("button", "copy");
   copy.type = "button";
@@ -237,8 +237,8 @@ function fileView(text) {
   copy.addEventListener("click", async () => {
     if (await copyText(text)) { copy.classList.add("done"); setTimeout(() => copy.classList.remove("done"), 1200); }
   });
-  pre.append(copy);
-  return pre;
+  box.append(pre, copy);
+  return box;
 }
 
 // Builds text, `code`, **bold** and ``` blocks as DOM nodes, never as raw HTML.

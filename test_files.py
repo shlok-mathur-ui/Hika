@@ -154,6 +154,15 @@ class SafetyAndIO(unittest.TestCase):
         self.assertEqual((self.home / "app.py").read_text("utf-8"), "print(1)\n")
 
 
+class SavedExactly(unittest.TestCase):
+    def test_the_first_line_keeps_its_indent(self):
+        self.assertEqual(files.content_for("```python\n\n    a = 1\n    b = 2\n```", ".py"), "    a = 1\n    b = 2")
+
+    def test_a_table_is_saved_without_the_words_around_it(self):
+        self.assertEqual(files.content_for("Here you go:\n```csv\na,b\n1,2\n```", ".csv"), "a,b\n1,2")
+        self.assertEqual(files.content_for("a,b\n1,2", ".csv"), "a,b\n1,2")
+
+
 class Routing(unittest.TestCase):
     """The plain-rule router tags a file request; it never invents content."""
 
