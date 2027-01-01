@@ -23,6 +23,7 @@ from pathlib import Path
 from urllib.parse import quote, quote_plus, urlencode
 
 import alerts
+import boards
 import discord
 import facts
 import guide
@@ -56,7 +57,9 @@ ALWAYS_ASK = {"shell"}         # never simply allowed: each command needs its ow
 # These are simply on or off: each already waits for the person, or touches nothing.
 SWITCHES = {"reminders": "Reminders and timers", "emails": "Writing email drafts",
             "lookup": "Looking things up online", "pictures": "Making pictures online", "mic": "Listening through the mic",
-            "hands": "Hand control with the camera"}
+            "hands": "Hand control with the camera", "devices": "Connecting to boards over USB"}
+# Switches that start OFF: the person turns them on deliberately, because they reach hardware.
+SWITCHES_OFF = {"devices"}
 LABELS = {"apps": "Opening apps", "sites": "Opening websites",
           "files": "Finding and opening files", "controls": "Volume, music and lock",
           "windows": "Arranging windows",
@@ -110,7 +113,8 @@ def permissions() -> dict:
         saved = {}
     saved = saved if isinstance(saved, dict) else {}
     return ({k: saved[k] if saved.get(k) in LEVELS and not (k in ALWAYS_ASK and saved[k] == "allow") else default for k, default in PERMISSIONS.items()}
-            | {k: "off" if saved.get(k) == "off" else "allow" for k in SWITCHES})
+            | {k: ("allow" if saved.get(k) == "allow" else "off") if k in SWITCHES_OFF
+               else ("off" if saved.get(k) == "off" else "allow") for k in SWITCHES})
 
 
 def need(name: str) -> None:
@@ -165,6 +169,10 @@ def _do(action: tuple) -> dict:
     approved = action[-1] == "yes"
     if kind == "mail":
         return _send_mail(value, approved)
+    if kind == "boardsend":
+        return _board_send(*value, approved)
+    if kind == "boardpick":
+        return _board_pick(value)
     level = permissions()[area]
     if level == "off":
         return {"say": f"{LABELS[area]} is turned off in Settings."}
@@ -468,7 +476,7 @@ def _one(text: str) -> dict | None:
         return {"say": known}
     if plan := guide.lesson(text):
         return _do(("guide", plan, "cursor"))
-    return (_watch(text) or _stopwatch(text) or _remind(text) or _controls(text) or _discord(text) or _telegram(text) or _contact(text) or _note(text) or _git(text) or _terminal(text) or _machine(text) or _file(text) or _summarize(text) or _email(text) or _side_by_side(text)
+    return (_watch(text) or _stopwatch(text) or _remind(text) or _controls(text) or _discord(text) or _telegram(text) or _contact(text) or _note(text) or _git(text) or _terminal(text) or _board(text) or _machine(text) or _file(text) or _summarize(text) or _email(text) or _side_by_side(text)
             or _web_search(text) or _here(text) or _music(text) or _open(text) or _find(text) or _video(text))
 
 
@@ -777,6 +785,143 @@ def _machine(text: str) -> dict | None:
     if any(re.fullmatch(p, t) for p in patterns):
         return {"say": machine.report()}
     return None
+
+
+_BOARD = r"(?:(?:the |my )?(?:arduino|uno|r4|microcontroller|(?:arduino |usb )board|serial port))"
+
+
+def _board(text: str) -> dict | None:
+    """Boards on a USB cable: see what's plugged in, connect and read it live, send it one
+    line, or disconnect. The line sent is what the person typed, never the AI's words or the
+    board's own output. Plain "board" and "device" mean other things too (a board of
+    directors, a Bluetooth device), so they count only when a board is really there."""
+    t = re.sub(r"\s+", " ", text.strip()).rstrip(" ?.!").lower()
+    linked = boards.board() is not None
+    it = rf"(?:{_BOARD}|(?:the |my )?board)"
+
+    # --- see what's connected (read-only; works even with the switch off, to help set up) ---
+    sure = re.fullmatch(rf"(?:is|are) {_BOARD} (?:connected|plugged in|there)|(?:can|do) you see {_BOARD}|(?:find|detect) {_BOARD}"
+                        r"|(?:scan for|find|detect|list|show)(?: me)?(?: the| my| any)? (?:serial ports|arduinos|usb boards)"
+                        r"|what(?:'s| is)? (?:on|connected to|plugged into) (?:the )?(?:usb|serial)(?: ports?)?", t)
+    maybe = re.fullmatch(rf"what(?:'s| is) (?:connected|plugged in)|(?:is|are) {it} (?:connected|plugged in|there)|(?:can|do) you see {it}"
+                         r"|(?:scan for|find|detect|list|show)(?: me)?(?: the| my| any)? (?:usb )?(?:ports?|devices?|boards?)", t)
+    if sure or maybe:
+        ports = boards.scan()
+        if not ports and not sure:
+            return None
+        say = boards.describe(ports)
+        if ports and permissions().get("devices") == "off":
+            say += " Turn on \u201cConnecting to boards over USB\u201d in Settings and I can read it."
+        return {"say": say}
+
+    # --- disconnect / stop reading (always allowed, so you can stop any time) ---
+    if re.fullmatch(rf"(?:disconnect|unplug)(?: from)? {_BOARD}|(?:stop (?:reading|monitoring|listening to)|close) {_BOARD}|close (?:the )?serial monitor", t) or (
+            linked and re.fullmatch(rf"disconnect|(?:disconnect|unplug)(?: from)? {it}|(?:stop (?:reading|monitoring|listening to)|close) {it}"
+                                    r"|stop (?:reading|monitoring|listening)", t)):
+        return _board_close()
+
+    # --- send one line to the board ---
+    to = it if linked else _BOARD
+    m = (re.fullmatch(rf"(?:send|write|transmit) (?P<x>.+) to {to}", text, re.I)
+         or re.fullmatch(rf"(?:tell|message) {to}(?: to |[ :,]+)(?P<x>.+)", text, re.I))
+    if m:
+        line = re.sub(r"^([\"'])(.+)\1$|^\u201c(.+)\u201d$", lambda q: q[2] or q[3], m["x"].strip())
+        if not re.match(r"(?:(?:an?|the|my|this|that) )?(?:e-?mails?|letter|message|file|report|note|picture|photo|it|this|that|something)\b", line, re.I):
+            return board_line(line)
+
+    # --- connect and read it live ---
+    speed = r"(?: at (?P<baud>\d{2,7})(?: baud)?)?"
+    if m := (re.fullmatch(rf"(?:connect(?: to)?|open|read(?: from)?|monitor|listen to|talk to) {_BOARD}{speed}", t)
+             or re.fullmatch(rf"(?:connect(?: to)?|read from|monitor) {it}{speed}", t)
+             or re.fullmatch(rf"(?:open|show)(?: me)? (?:the )?serial monitor{speed}", t)
+             or re.fullmatch(rf"what(?:'s| is) {_BOARD} (?:sending|saying|printing){speed}", t)):
+        need("devices")
+        baud = int(m["baud"]) if m["baud"] else None     # None: worked out from what it sends
+        if baud and baud not in boards.BAUDS:
+            return {"say": f"I can't use {baud}. These speeds work: {', '.join(map(str, boards.BAUDS))}."}
+        return _board_open(baud)
+    return None
+
+
+def _board_open(baud: int | None) -> dict:
+    """Pick a board and hand the page a one-time token to open and read it. Opens nothing
+    here \u2014 the port is opened, streaming, on /api/board. Connects by itself only to a single
+    real Arduino. The chips in clones are also in printers and phones, so those are asked."""
+    ports = boards.scan()
+    if not ports:
+        return {"say": boards.describe(ports)}           # the "plug one in" message
+    if busy := _board_busy():
+        return busy
+    arduinos = [p for p in ports if p["vid"] in ("2341", "2a03")]
+    if len(arduinos) == 1:
+        return _board_pick((arduinos[0]["path"], baud, arduinos[0]["name"]))
+    return {"say": "Which one should I connect to?" if len(ports) > 1 else
+                   f"I can see {boards.describe(ports)[10:-1]}. I can't tell if it's an Arduino. Is this your board?",
+            "choices": [_offer(f"{p['name']}, {Path(p['path']).name}", ("boardpick", (p["path"], baud, p["name"]), "devices"))
+                        for p in ports]}
+
+
+def _board_busy() -> dict | None:
+    if boards.owner() == "hika-body":
+        return {"say": "A board is already connected as Hika's body. Disconnect it from the body controls first."}
+    if boards.reading():
+        return {"say": "I'm already reading a board. Say \u201cdisconnect\u201d first, then connect again."}
+    return None
+
+
+def _board_pick(value: tuple) -> dict:
+    """Stage one chosen board and tell the page to open its live monitor."""
+    path, baud, name = value
+    need("devices")
+    if busy := _board_busy():
+        return busy
+    try:
+        token = boards.stage(path, baud, name)
+    except boards.BoardError as e:
+        return {"say": str(e)}
+    return {"say": f"Connecting to {name} on {path}\u2026 I'll show what it sends. Say "
+                   "\u201csend \u2026 to the board\u201d to talk to it, or \u201cdisconnect\u201d to stop.",
+            "quiet": True,
+            "board": {"op": "monitor", "path": path, "name": name, "baud": baud, "token": token}}
+
+
+def board_line(line: str) -> dict:
+    """Send one line the person typed, asking the first time on each connection."""
+    need("devices")
+    link = boards.board()
+    if link is None:
+        return {"say": "No board is connected. Say \u201cconnect to the arduino\u201d first, then I can send it a line."}
+    if boards.owner():
+        return {"say": "That board is running as Hika's body, so I can't send it lines from here."}
+    return _board_send(line, link.key)
+
+
+def _board_send(line: str, key: str, approved: bool = False) -> dict:
+    """key: the connection the person was asked about. A yes never reaches another board."""
+    need("devices")
+    link = boards.board()
+    if link is None or link.key != key:
+        return {"say": "That board isn't connected any more, so I sent nothing. Connect it and ask again."}
+    if not approved and not link.sent:
+        return _ask(f"Send \u201c{line}\u201d to the board on {link.path}? It may move something wired to it.",
+                    "Send it", ("boardsend", (line, key), "devices", "yes"))
+    try:
+        link.send(line)
+    except boards.BoardError as e:
+        return {"say": str(e)}
+    except OSError:
+        return {"say": "I couldn't send that \u2014 the board may have been unplugged."}
+    link.sent = True
+    return {"say": f"Sent \u201c{line}\u201d to the board.", "sent": True}
+
+
+def _board_close() -> dict:
+    if boards.board() is None:
+        return {"say": "No board is connected."}
+    if boards.owner() == "hika-body":
+        return {"say": "That board is running as Hika's body \u2014 turn it off from the body controls, not here."}
+    boards.close_board()
+    return {"say": "Disconnected from the board."}
 
 
 def _contact(text: str) -> dict | None:

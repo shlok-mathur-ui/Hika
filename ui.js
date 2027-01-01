@@ -291,6 +291,74 @@ async function runTerminal(token, trust, out, box, head) {
   finally { commandRunning = false; row.remove(); box.classList.remove("running"); toBottom(); }
 }
 
+// A serial monitor: what a board on the USB cable is sending, live, with a box to send it a
+// line back. Board output is shown as plain text only — never as markup or code that runs.
+function boardView(board, body) {
+  const box = make("div", "terminal board");
+  const head = make("div", "termhead", board.name + " · " + board.path + (board.baud ? " · " + board.baud + " baud" : ""));
+  const out = make("pre", "termout");
+  box.append(head, out);
+  const send = make("form", "boardsend");
+  const input = make("input");
+  input.type = "text"; input.placeholder = "Send a line to the board…"; input.autocomplete = "off";
+  const go = make("button", "go", "Send"); go.type = "submit";
+  const stop = make("button", "", "Disconnect"); stop.type = "button";
+  send.append(input, go, stop);
+  box.append(send);
+  stop.addEventListener("click", () => post("/api/board/stop").catch(() => {}));
+  send.addEventListener("submit", e => { e.preventDefault(); const line = input.value; if (line.trim()) { input.value = ""; sendToBoard(line, out); } });
+  body.append(box);
+  runBoard(board.token, out, box, head, input);
+  return box;
+}
+
+let boardReading = false;
+async function runBoard(token, out, box, head, input) {
+  box.classList.add("running");
+  boardReading = true;
+  try {
+    await readEvents(await post("/api/board", { token }), ev => {
+      if (ev.board_text !== undefined) {
+        out.append(document.createTextNode(ev.board_text + "\n"));
+        while (out.childNodes.length > 600) out.firstChild.remove();      // a board can talk all day
+        toBottom();
+      }
+      if (ev.board_error) { out.append(make("span", "dim", ev.board_error + "\n")); box.classList.add("bad"); }
+      if (ev.board_done) box.classList.add("ok");
+    });
+  } catch { out.append(make("span", "dim", "(the monitor stopped)\n")); }
+  finally { boardReading = false; box.classList.remove("running"); if (input) input.disabled = true; out.append(make("span", "dim", "(disconnected)\n")); toBottom(); }
+}
+
+// Send one typed line, going through the normal action path so the first send on a
+// connection still asks. Echoes the line into the monitor once it's sent.
+async function sendToBoard(line, out) {
+  let done;
+  try { done = await ask("/api/board/send", { line }); }
+  catch { out.append(make("span", "dim", "(couldn't send — the app didn't answer)\n")); return; }
+  if (done.choices && done.confirm) {                    // the first-send safety check
+    const row = make("div", "termbtns"), yes = make("button", "go", "Send it"), no = make("button", "", "No");
+    yes.type = no.type = "button";
+    out.parentElement.append(row);
+    const note = make("span", "dim", done.say + "\n"); out.append(note);
+    yes.addEventListener("click", async () => {
+      row.remove();
+      const r = await ask("/api/press", { id: done.choices[0].id }).catch(() => ({}));
+      note.remove();
+      out.append(r.sent ? make("span", "sent", "» " + line + "\n")
+        : make("span", "dim", (r.say || r.error || "That didn't go through.") + "\n"));
+      toBottom();
+    });
+    no.addEventListener("click", () => { row.remove(); note.remove(); });
+    row.append(yes, no);
+    toBottom();
+    return;
+  }
+  if (done.sent) out.append(make("span", "sent", "» " + line + "\n"));
+  else if (done.say || done.error) out.append(make("span", "dim", (done.say || done.error) + "\n"));
+  toBottom();
+}
+
 // Builds text, `code`, **bold** and ``` blocks as DOM nodes, never as raw HTML.
 function render(el, text) {
   el.replaceChildren();
@@ -541,6 +609,7 @@ async function showAction(done) {
   remember("assistant", text, { local: true, who: avatar().name });
   if (done.filetext) body.append(fileView(done.filetext));   // a file's contents, shown verbatim
   if (done.shell) shellView(done.shell, body);               // a command to approve, then run live
+  if (done.board) boardView(done.board, body);               // a live serial monitor for a USB board
   if (done.choices) {
     const box = choiceButtons(done);
     el.append(box);
@@ -916,7 +985,7 @@ async function takeUpdate({ page, restart }) {
   if (page === pageMark && !restart) return;
   const field = document.activeElement?.matches("input, textarea, select") && document.activeElement !== $("input");
   if (state !== "idle" || running || mic || speech || guiding || handRun || voiceMode || question || field
-    || studioBusy() || commandRunning || $("input").value.trim() || document.querySelector("dialog[open]")) return;
+    || studioBusy() || commandRunning || boardReading || $("input").value.trim() || document.querySelector("dialog[open]")) return;
   updating = true;
   try {
     if (restart && (await ask("/api/restart")).ok) {

@@ -26,6 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import actions
+import boards
 import discord
 import guide
 import desktop
@@ -469,7 +470,7 @@ class Handler(BaseHTTPRequestHandler):
         jobs = {"/api/chat": self._chat, "/api/listen": self._listen,
                 "/api/speak": self._speak, "/api/speak/more": self._speak_more, "/api/act": self._act,
                 "/api/press": self._press, "/api/media": self._media, "/api/terminal": self._terminal,
-                "/api/permission": self._permission,
+                "/api/board": self._board_monitor, "/api/board/send": self._board_line, "/api/permission": self._permission,
                 "/api/hands": self._hands, "/api/thread": self._thread,
                 "/api/desktop": self._desktop, "/api/todos": self._todos,
                 "/api/hika": self._hika, "/api/discord": self._discord, "/api/mail": self._mail, "/api/telegram": self._telegram, "/api/contacts": self._contacts, "/api/notes": self._notes, "/api/guide": self._guide,
@@ -478,6 +479,7 @@ class Handler(BaseHTTPRequestHandler):
         stops = {"/api/listen/finish": voice.listener.finish,
                  "/api/speak/stop": voice.speaker.stop,
                  "/api/terminal/stop": terminal.stop,
+                 "/api/board/stop": boards.close_from_chat,
                  "/api/hands/stop": hands.control.stop,
                  "/api/guide/stop": guide.guide.stop}
         if self.path in stops:
@@ -678,6 +680,27 @@ class Handler(BaseHTTPRequestHandler):
             self._event(term_done={"code": code, "cwd": terminal.folder(termid)})
         except (terminal.TerminalError, actions.ActionError) as e:
             self._event(term_error=str(e))
+
+    def _board_monitor(self, body: dict) -> None:
+        """Open an offered board and stream its output live. Reached only with a one-time
+        token from _board_open/_board_pick — so a port opens only after the person asked."""
+        try:
+            actions.need("devices")
+            path, baud, name = boards.take(body.get("token"))
+            link = boards.open_board(path, baud)
+            try:
+                self._event(board_start={"path": path, "name": name})
+                why = boards.stream(link, lambda text: self._event(board_text=text),
+                                    lambda: self._event(board_wait=True))     # fails once the page is gone
+            finally:
+                boards.close_board(link)             # unplugged or page closed: let go of the port
+            self._event(board_done={"why": why})
+        except (boards.BoardError, actions.ActionError) as e:
+            self._event(board_error=str(e))
+
+    def _board_line(self, body: dict) -> None:
+        """The monitor's own Send box: the exact line, not read as a sentence."""
+        self._event(**actions.board_line(str(body.get("line", ""))))
 
     def _file(self, task: dict, body: dict, plain: dict) -> dict:
         """Read a file into the chat, or offer to save the last reply to one. The
@@ -882,13 +905,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def _restart(self, body: dict) -> None:
         """The page asks when nothing is going on. Only new, readable code is a reason to."""
-        ok = not radio.radio.playing() and not terminal.busy() and update.ready()
+        ok = not radio.radio.playing() and not terminal.busy() and not boards.reading() and update.ready()
         self._event(ok=ok)
         if ok:
             threading.Timer(0.3, update.again.set).start()
 
     def _permission(self, body: dict) -> None:
-        self._event(permissions=actions.set_permission(body.get("name"), body.get("level")))
+        new = actions.set_permission(body.get("name"), body.get("level"))
+        if new.get("devices") == "off":
+            boards.close_board()            # turning the switch off lets go of any board at once
+        self._event(permissions=new)
 
     def _event(self, **data) -> None:
         self.wfile.write(json.dumps(data).encode() + b"\n")
@@ -980,6 +1006,7 @@ def open_window(url: str) -> bool:
     GLib.timeout_add(500, look_for_update)
     Gtk.main()
     terminal.stop()
+    boards.close_board()
     radio.radio.stop()
     hika.helper.close()
     card.board.close()
@@ -989,6 +1016,7 @@ def open_window(url: str) -> bool:
 def start_again(server) -> None:
     """Become the new version of the app, in place."""
     terminal.stop()
+    boards.close_board()
     if server:
         server.shutdown()
         server.server_close()

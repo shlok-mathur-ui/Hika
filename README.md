@@ -64,6 +64,15 @@ I on*, and Hika shows it straight away. If the project's own settings could star
 Hika asks first. Anything that changes the project, such as *commit "fix the login bug"*, *push*
 or a git command you type, shows the exact command and waits for your yes, every time.
 
+## Arduino and other boards
+
+Plug the board in with a USB cable, turn on *Connecting to boards over USB* in Settings and say
+*connect to the arduino*. Hika shows what the board sends, and you can send it a line back; the
+first one on each connection asks, since it may move something. Hika finds a real Arduino by
+itself and asks about other USB chips. What a line does is up to the program on the board. An Uno
+may restart when Hika connects. If the port is refused on Linux, run
+`sudo usermod -aG dialout $USER` once and restart the computer.
+
 ## Music, windows, Discord and email
 
 Music comes from [Radio Browser](https://www.radio-browser.info), a free public list;
