@@ -1,0 +1,105 @@
+"""The smooth engine fallback: a dead key, a used-up quota or a stalled model never
+dead-ends the person — Hika slides to the next engine and keeps answering."""
+import unittest
+from unittest import mock
+
+import app
+import keys
+
+
+class ChainTests(unittest.TestCase):
+    """engine_chain: which engines to try, in order, best first."""
+
+    def order(self, wanted, chosen, local):
+        with mock.patch.object(keys, "chosen", return_value=chosen), \
+             mock.patch.object(app, "local_model", return_value=local):
+            return app.engine_chain(wanted)
+
+    def test_key_then_local_then_free(self):
+        chain = self.order("auto", ("claude", "claude-opus-5-6"), "tiny")
+        self.assertEqual(chain, [("claude", "claude-opus-5-6"),
+                                 ("local", "tiny"), ("online", app.ONLINE_MODEL)])
+
+    def test_no_key_uses_local_then_free(self):
+        self.assertEqual(self.order("auto", ("", ""), "tiny"),
+                         [("local", "tiny"), ("online", app.ONLINE_MODEL)])
+
+    def test_no_key_no_local_is_just_free(self):
+        self.assertEqual(self.order("auto", ("", ""), ""),
+                         [("online", app.ONLINE_MODEL)])
+
+    def test_online_is_tried_first_when_asked(self):
+        chain = self.order("online", ("claude", "x"), "tiny")
+        self.assertEqual(chain[0], ("online", app.ONLINE_MODEL))
+        self.assertNotIn(("claude", "x"), chain)          # "online" means skip the key
+
+    def test_local_stays_private(self):
+        self.assertEqual(self.order("local", ("claude", "x"), "tiny"), [("local", "tiny")])
+
+    def test_local_with_no_model_refuses_rather_than_go_online(self):
+        with self.assertRaisesRegex(app.ChatError, "No local model"):
+            self.order("local", ("claude", "x"), "")
+
+    def test_no_duplicates(self):
+        # A key'd app that is somehow also the free engine must not appear twice.
+        chain = self.order("auto", ("online", app.ONLINE_MODEL), "")
+        self.assertEqual(len(chain), len(set(chain)))
+
+
+class ResilientTests(unittest.TestCase):
+    """ask_resilient: slide on failure before the first word, never mid-reply."""
+
+    def run_chain(self, chain, fake):
+        notes = []
+        with mock.patch.object(app, "ask_ai", fake):
+            text = "".join(app.ask_resilient(
+                chain, [], lambda e, m, switched: notes.append((e, switched))))
+        return text, notes
+
+    def test_dead_key_slides_to_the_next_engine(self):
+        def fake(engine, model, messages):
+            if engine == "claude":
+                raise keys.AppError("Your Claude account has no credit left.")
+            yield "off"
+            yield "line"
+        text, notes = self.run_chain([("claude", "x"), ("local", "tiny")], fake)
+        self.assertEqual(text, "offline")
+        self.assertEqual(notes, [("local", True)])        # fired once, marked switched
+
+    def test_first_engine_answers_with_no_switch_note(self):
+        def fake(engine, model, messages):
+            yield "hi"
+        text, notes = self.run_chain([("local", "tiny"), ("online", app.ONLINE_MODEL)], fake)
+        self.assertEqual((text, notes), ("hi", [("local", False)]))
+
+    def test_an_empty_reply_counts_as_a_failure_and_slides(self):
+        def fake(engine, model, messages):
+            if engine == "local":
+                return
+                yield                                     # never reached; makes it a generator
+            yield "from the free one"
+        text, notes = self.run_chain([("local", "tiny"), ("online", app.ONLINE_MODEL)], fake)
+        self.assertEqual((text, notes), ("from the free one", [("online", True)]))
+
+    def test_a_failure_after_words_have_started_is_not_restarted(self):
+        def fake(engine, model, messages):
+            yield "half an "
+            raise app.ChatError("the connection dropped")
+        with mock.patch.object(app, "ask_ai", fake):
+            got = []
+            with self.assertRaisesRegex(app.ChatError, "connection dropped"):
+                for t in app.ask_resilient([("local", "tiny"), ("online", "openai")], []):
+                    got.append(t)
+        self.assertEqual(got, ["half an "])               # what streamed is kept, not re-rolled
+
+    def test_when_every_engine_fails_the_last_problem_is_raised(self):
+        def fake(engine, model, messages):
+            raise keys.AppError(f"{engine} is down")
+            yield
+        with mock.patch.object(app, "ask_ai", fake):
+            with self.assertRaisesRegex(keys.AppError, "online is down"):
+                list(app.ask_resilient([("local", "tiny"), ("online", "openai")], []))
+
+
+if __name__ == "__main__":
+    unittest.main()

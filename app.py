@@ -337,6 +337,62 @@ def ask_ai(engine: str, model: str, messages: list[dict]):
     return ask_local(model, messages) if engine == "local" else ask_online(messages)
 
 
+def _engine_words(engine: str) -> str:
+    """A plain name for a whisper like '(using the offline model)'."""
+    if engine in keys.APPS:
+        return keys.APPS[engine]["name"]
+    return "the offline model" if engine == "local" else "the free model"
+
+
+def engine_chain(wanted: str) -> list[tuple[str, str]]:
+    """The engines to try, best first; each later one is a safe fallback for the one
+    before. 'local' is private by request, so it never falls back to anything online."""
+    if wanted == "local":
+        model = local_model()
+        if not model:
+            raise ChatError("No local model found. Start Ollama and download a "
+                            "model, or switch to Online.")
+        return [("local", model)]
+    chain: list[tuple[str, str]] = []
+    if wanted != "online" and (own := keys.chosen())[0]:
+        chain.append(own)
+    if model := local_model():
+        chain.append(("local", model))
+    online = ("online", ONLINE_MODEL)
+    chain.insert(0, online) if wanted == "online" else chain.append(online)
+    seen: set = set()
+    return [e for e in chain if not (e in seen or seen.add(e))]
+
+
+def ask_resilient(chain, messages, on_engine=lambda *a: None):
+    """Stream a reply, sliding to the next engine whenever one fails before its first
+    word — so a dead key, a used-up quota or a stalled model never dead-ends the person.
+    Once words have started it can't switch, so a mid-reply failure is raised as is.
+    on_engine(engine, model, switched) fires once, when an engine's first word arrives."""
+    trouble = None
+    for spot, (engine, model) in enumerate(chain):
+        started = False
+        try:
+            for text in ask_ai(engine, model, messages):
+                if not started:
+                    started = True
+                    on_engine(engine, model, spot > 0)
+                yield text
+            if started:
+                return                       # this engine finished cleanly
+            trouble = ChatError("The reply came back empty. Try again.")
+        except (ChatError, keys.AppError) as e:
+            if started:
+                raise                        # can't restart in the middle of a reply
+            trouble = e                      # try the next engine
+    raise trouble or ChatError("The reply came back empty. Try again.")
+
+
+def ask_all(wanted: str, messages) -> str:
+    """Collect a whole reply, sliding engines on failure. For one-shot jobs, not chat."""
+    return "".join(ask_resilient(engine_chain(wanted), messages))
+
+
 SPEECHES: dict[int, queue.Queue] = {}          # replies being read aloud while they are written
 SPEECH_NUMBERS = itertools.count(1)
 
@@ -450,8 +506,9 @@ class Handler(BaseHTTPRequestHandler):
     def _chat(self, body: dict) -> None:
         messages = clean_messages(body.get("messages"), body.get("avatar"),
                                   body.get("language"))
-        engine, model = choose_engine(body.get("engine", "auto"))
-        self._event(engine=engine, model=model)
+        chain = engine_chain(body.get("engine", "auto"))
+        primary = chain[0]
+        self._event(engine=primary[0], model=primary[1])
         if react := (anime.shift(body.get("messages")) or anime.mood(messages[-1]["content"])):
             self._event(text=react + " ")
         about = about_me(pick(AVATARS, body.get("avatar"), "jarvis")["name"],
@@ -462,12 +519,16 @@ class Handler(BaseHTTPRequestHandler):
         if pick(LANGUAGES, body.get("language"), "en") == "English":
             asked = messages[-1]["content"]
             known = quick.chat(asked, pick(AVATARS, body.get("avatar"), "jarvis")["name"])
-            if not known and engine == "online" and actions.permissions()["lookup"] != "off" and (subject := quick.topic(asked)):
+            if not known and primary[0] == "online" and actions.permissions()["lookup"] != "off" and (subject := quick.topic(asked)):
                 if found := quick.look_up(subject):
                     known = f"{found}\n\nFrom Wikipedia."
             if known:
                 return self._event(text=known)
-        stream = ask_ai(engine, model, messages)
+        def switched(engine, model, changed):
+            self._event(engine=engine, model=model)
+            if changed:
+                self._event(text=f"(using {_engine_words(engine)}) ")
+        stream = ask_resilient(chain, messages, switched)
         got_text = False
         for text in quick.own_words(stream, about["name"]):
             got_text = True
@@ -546,7 +607,6 @@ class Handler(BaseHTTPRequestHandler):
 
     def _summarize(self, job: dict, body: dict, plain: dict) -> dict:
         """Read the page/file here, then let the AI write a faithful summary."""
-        engine, model = choose_engine(body.get("engine", "auto"))
         try:
             content = digest.gather(job["source"], job["kind"])
         except digest.DigestError as e:
@@ -560,7 +620,7 @@ class Handler(BaseHTTPRequestHandler):
                 f"Write in {pick(LANGUAGES, body.get('language'), 'en')}."},
             {"role": "user", "content": f"Summarize this ({job['label']}):\n\n{content[:12000]}"}]
         try:
-            words = "".join(ask_ai(engine, model, messages)).strip()
+            words = ask_all(body.get("engine", "auto"), messages).strip()
         except (ChatError, keys.AppError) as e:
             plain["say"] = f"I read {job['label']} but couldn't summarize it this time. {e}"
             return plain
@@ -571,7 +631,6 @@ class Handler(BaseHTTPRequestHandler):
 
     def _write_email(self, wish: dict, body: dict, plain: dict) -> dict:
         """Only the subject and the first name go to the AI, never the address."""
-        engine, model = choose_engine(body.get("engine", "auto"))
         messages = [
             {"role": "system", "content":
                 "You write emails for the user. Reply with only the body of the email, in plain text: "
@@ -581,7 +640,7 @@ class Handler(BaseHTTPRequestHandler):
             {"role": "user", "content":
                 f"Email{' to ' + wish['who'] if wish['who'] else ''} about: {wish['about']}"}]
         try:
-            words = "".join(ask_ai(engine, model, messages))
+            words = ask_all(body.get("engine", "auto"), messages)
         except (ChatError, keys.AppError) as e:
             plain["say"] = f"I couldn't write the words this time. {e} You can still open an empty draft."
             return plain
