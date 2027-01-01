@@ -33,6 +33,7 @@ import notes
 import digest
 import files
 import terminal
+import machine
 import media
 import pictures
 import quick
@@ -464,7 +465,7 @@ def _one(text: str) -> dict | None:
         return {"say": known}
     if plan := guide.lesson(text):
         return _do(("guide", plan, "cursor"))
-    return (_watch(text) or _stopwatch(text) or _remind(text) or _controls(text) or _discord(text) or _telegram(text) or _contact(text) or _note(text) or _terminal(text) or _file(text) or _summarize(text) or _email(text) or _side_by_side(text)
+    return (_watch(text) or _stopwatch(text) or _remind(text) or _controls(text) or _discord(text) or _telegram(text) or _contact(text) or _note(text) or _terminal(text) or _machine(text) or _file(text) or _summarize(text) or _email(text) or _side_by_side(text)
             or _web_search(text) or _here(text) or _music(text) or _open(text) or _find(text) or _video(text))
 
 
@@ -685,6 +686,23 @@ def _terminal(text: str) -> dict | None:
         m = re.fullmatch(pattern, text, re.I)
         if m and (command := m["c"].strip()):
             return {"shell": {"command": command}}
+    return None
+
+
+def _machine(text: str) -> dict | None:
+    """A question about what this computer is — its system, processor, memory, graphics
+    or disks. The answer is read from the machine itself, never the AI."""
+    t = re.sub(r"\s+", " ", text.strip().lower()).rstrip("?.! ")
+    thing = r"(?:this |my )?(?:computer|machine|pc|laptop|system)"
+    patterns = (
+        rf"(?:system|machine|hardware|computer) (?:info|information|report|specs?|details)",
+        rf"(?:what are |show (?:me )?)?(?:my|{thing}'?s?) (?:specs?|hardware|details)",
+        rf"what(?:'s| is| does)?(?: there)? (?:in|inside|on|about) {thing}(?: have)?",
+        rf"what does {thing} (?:have|run)",
+        rf"tell me about {thing}",
+    )
+    if any(re.fullmatch(p, t) for p in patterns):
+        return {"say": machine.report()}
     return None
 
 
