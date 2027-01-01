@@ -121,10 +121,46 @@ def write(path, content) -> str:
     return f"Saved {n} line{'' if n == 1 else 's'} to {info['label']}."
 
 
-def code_only(text) -> str:
-    """When a reply is one fenced ``` block, return just the code inside it, so
-    'save that as x.py' saves the code and not the chatter around it."""
-    if not isinstance(text, str):
-        return ""
-    blocks = re.findall(r"```[^\n]*\n(.*?)```", text, re.S)
-    return blocks[0].strip() if len(blocks) == 1 else text.strip()
+# Prose kinds keep the whole reply; code kinds get just the matching code block.
+PROSE = {"md", "markdown", "txt", "rst", "log", "csv", "tsv"}
+LANGS = {
+    "py": {"python", "py", "python3"}, "js": {"javascript", "js", "node"},
+    "ts": {"typescript", "ts"}, "sh": {"bash", "sh", "shell", "zsh", "console"},
+    "html": {"html"}, "htm": {"html"}, "xml": {"xml"}, "json": {"json"},
+    "yaml": {"yaml", "yml"}, "yml": {"yaml", "yml"}, "toml": {"toml"}, "sql": {"sql"},
+    "ini": {"ini"}, "cfg": {"ini", "cfg"}, "conf": {"conf", "ini"}, "tex": {"latex", "tex"},
+}
+
+
+def _blocks(text: str) -> list[tuple[str, str]]:
+    """Every fenced ``` block as (language tag in lower case, code)."""
+    return [(m.group(1).strip().lower(), m.group(2).strip())
+            for m in re.finditer(r"```([^\n`]*)\n(.*?)```", text, re.S)]
+
+
+def content_for(reply, ext) -> str:
+    """The text to save from a reply, given the target's extension. Prose files keep the
+    whole reply; code files get the one fenced block that matches the extension. When
+    several blocks could fit, or none do, it raises FileError so the app can ask instead
+    of guessing — saving the wrong block, or prose, would write a broken file."""
+    reply = reply.strip() if isinstance(reply, str) else ""
+    ext = (ext or "").lower().lstrip(".")
+    if ext in PROSE:
+        if not reply:
+            raise FileError("There's nothing to save.")
+        return reply
+    blocks = _blocks(reply)
+    wanted = LANGS.get(ext)
+    # A block fits when its tag matches the extension, or it has no tag at all.
+    picks = [code for lang, code in blocks
+             if (lang in wanted if wanted else True) or not lang]
+    if len(picks) == 1:
+        return picks[0]
+    if not blocks:
+        raise FileError(f"That reply has no code block to save as .{ext}. "
+                        "Ask for the code, then save it.")
+    if not picks:
+        raise FileError(f"I don't see a .{ext} code block in that reply. "
+                        "Ask again for just that code.")
+    raise FileError(f"That reply has {len(picks)} code blocks. Put the one you want "
+                    "in a single block, or ask again for just that code.")

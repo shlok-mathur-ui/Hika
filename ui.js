@@ -226,6 +226,21 @@ async function copyText(s) {
   }
 }
 
+// A file's contents, shown exactly as they are: textContent, so ``` and * in the file
+// are never read as chat formatting, and a <pre> keeps every line break.
+function fileView(text) {
+  const pre = make("pre", "file");
+  pre.append(make("code", "", text));
+  const copy = make("button", "copy");
+  copy.type = "button";
+  copy.setAttribute("aria-label", "Copy file");
+  copy.addEventListener("click", async () => {
+    if (await copyText(text)) { copy.classList.add("done"); setTimeout(() => copy.classList.remove("done"), 1200); }
+  });
+  pre.append(copy);
+  return pre;
+}
+
 // Builds text, `code`, **bold** and ``` blocks as DOM nodes, never as raw HTML.
 function render(el, text) {
   el.replaceChildren();
@@ -472,8 +487,9 @@ function choiceButtons(done) {
 async function showAction(done) {
   if (done.guide) { ask("/api/card", { do: "hide" }).catch(() => {}); startGuide(done.guide); }     // not in the way of what he points at
   const text = done.say || done.error;
-  const { el } = bubble(done.error ? "error" : "assistant", text);
+  const { el, body } = bubble(done.error ? "error" : "assistant", text);
   remember("assistant", text, { local: true, who: avatar().name });
+  if (done.filetext) body.append(fileView(done.filetext));   // a file's contents, shown verbatim
   if (done.choices) {
     const box = choiceButtons(done);
     el.append(box);

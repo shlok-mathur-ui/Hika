@@ -113,15 +113,38 @@ class SafetyAndIO(unittest.TestCase):
         with self.assertRaisesRegex(files.FileError, "private file"):
             files.write(self.at(".env"), "TOKEN=x")
 
-    # ---- saving just the code from a reply ----
-    def test_code_only_pulls_the_block(self):
-        reply = "Sure, here it is:\n```python\nprint('hi')\n```\nRun it with python."
-        self.assertEqual(files.code_only(reply), "print('hi')")
+    # ---- choosing what to save from a reply, by the target's extension ----
+    def test_code_target_pulls_the_matching_block(self):
+        reply = "Sure:\n```python\nprint('hi')\n```\nRun it with python."
+        self.assertEqual(files.content_for(reply, ".py"), "print('hi')")
 
-    def test_code_only_keeps_plain_or_ambiguous_text(self):
-        self.assertEqual(files.code_only("just some notes"), "just some notes")
-        two = "```\na\n```\n```\nb\n```"
-        self.assertEqual(files.code_only(two), two.strip())   # two blocks: keep as-is
+    def test_an_untagged_lone_block_counts_as_the_code(self):
+        self.assertEqual(files.content_for("here:\n```\nx = 1\n```", ".py"), "x = 1")
+
+    def test_prose_target_keeps_the_whole_reply(self):
+        reply = "# Title\n\nSome notes:\n```python\nprint(1)\n```\nThe end."
+        self.assertEqual(files.content_for(reply, ".md"), reply)
+        self.assertEqual(files.content_for("just plain notes", ".txt"), "just plain notes")
+
+    def test_command_beside_script_takes_only_the_matching_block(self):
+        # A shell command beside the script: the .py save takes the python block, not both.
+        reply = "Install it:\n```sh\npip install x\n```\nThen:\n```python\nimport x\n```"
+        self.assertEqual(files.content_for(reply, ".py"), "import x")
+        self.assertEqual(files.content_for(reply, ".sh"), "pip install x")
+
+    def test_two_matching_blocks_ask_rather_than_guess(self):
+        reply = "Option A:\n```python\na()\n```\nor B:\n```python\nb()\n```"
+        with self.assertRaisesRegex(files.FileError, "code blocks"):
+            files.content_for(reply, ".py")
+
+    def test_no_code_block_for_a_code_target(self):
+        with self.assertRaisesRegex(files.FileError, "no code block"):
+            files.content_for("I can't do that, sorry.", ".py")
+
+    def test_wrong_language_only_is_declined(self):
+        reply = "```python\nprint(1)\n```"
+        with self.assertRaisesRegex(files.FileError, "don't see a .js"):
+            files.content_for(reply, ".js")
 
     def test_offer_then_press_writes_the_file(self):
         done = actions.offer_write(self.at("app.py"), "print(1)\n")
@@ -153,12 +176,14 @@ class AppWiring(unittest.TestCase):
     def handler(self):
         return app.Handler.__new__(app.Handler)
 
-    def test_read_comes_back_as_a_quiet_code_block(self):
-        with mock.patch.object(app.files, "show", return_value=("~/x.py", "print(1)")):
-            out = self.handler()._file({"op": "read", "path": "~/x.py"}, {}, {})
+    def test_read_shows_the_file_verbatim_not_as_markdown(self):
+        # A file that itself contains ``` must come back raw, not wrapped in more ```.
+        body = "# notes\n```\ncode\n```"
+        with mock.patch.object(app.files, "show", return_value=("~/x.md", body)):
+            out = self.handler()._file({"op": "read", "path": "~/x.md"}, {}, {})
+        self.assertEqual(out["say"], "~/x.md")          # only the label is spoken/captioned
+        self.assertEqual(out["filetext"], body)         # the file, untouched
         self.assertTrue(out["quiet"])
-        self.assertIn("```", out["say"])
-        self.assertIn("print(1)", out["say"])
 
     def test_save_uses_the_prior_reply_and_saves_only_its_code(self):
         seen = {}

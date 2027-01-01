@@ -619,10 +619,12 @@ class Handler(BaseHTTPRequestHandler):
             if task["op"] == "read":
                 actions.need("files")
                 label, text = files.show(task["path"])
-                return {"say": f"{label}\n\n```\n{text}\n```", "quiet": True}
+                # Raw text in its own field, never wrapped in ``` — so a file that itself
+                # contains ``` still shows intact, and the label (not the file) is spoken.
+                return {"say": label, "filetext": text, "quiet": True}
             content = task.get("text")
             if content is None:                      # "save that as …": the previous reply
-                content = files.code_only(str(body.get("prior", "")))
+                content = files.content_for(str(body.get("prior", "")), Path(task["path"]).suffix)
             return actions.offer_write(task["path"], content)
         except (files.FileError, actions.ActionError) as e:
             return {"say": str(e)}
