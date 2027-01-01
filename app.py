@@ -39,6 +39,7 @@ import pictures
 import media
 import quick
 import radio
+import routing
 import screen
 import stats
 import telegram
@@ -257,7 +258,10 @@ def clean_messages(raw, avatar="jarvis", language="en") -> list[dict]:
     who = pick(AVATARS, avatar, "jarvis")
     manner = (f"Your name is {who['name']}. Never introduce yourself by any other name or company. "
               "If asked which AI model you use, say this app uses a free AI model.")
-    system = f"{who['manner']} {manner} {PERSONALITY} Always reply in {pick(LANGUAGES, language, 'en')}."
+    system = f"{who['manner']} {manner} {PERSONALITY}"
+    if hint := routing.guidance(chat[-1]["content"]):    # code, translate, math or rewrite
+        system += " " + hint
+    system += f" Always reply in {pick(LANGUAGES, language, 'en')}."
     return [{"role": "system", "content": system}] + kept[::-1]
 
 

@@ -124,8 +124,14 @@ main > * { width: 100%; max-width: 760px; margin: 0 auto; }
 .who { font-size: 13px; font-weight: 600; color: var(--accent); }
 .body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .wait .body { color: var(--muted); }
-.body pre { margin: 8px 0; padding: 11px; border-radius: 10px; background: color-mix(in srgb, var(--mine) 55%, var(--page)); overflow-x: auto; white-space: pre; }
+.body pre { position: relative; margin: 8px 0; padding: 11px; border-radius: 10px; background: color-mix(in srgb, var(--mine) 55%, var(--page)); overflow-x: auto; white-space: pre; }
 .body code { font: 13px/1.5 ui-monospace, monospace; }
+.body pre .copy { position: absolute; top: 6px; right: 6px; padding: 3px 9px; border: 0; border-radius: 7px; cursor: pointer; font: 600 11px/1.4 inherit; color: var(--text); background: color-mix(in srgb, var(--raised) 80%, transparent); opacity: 0; transition: opacity .15s; }
+.body pre:hover .copy, .body pre .copy:focus-visible { opacity: .85; }
+.body pre .copy::before { content: "Copy"; }
+.body pre .copy.done::before { content: "Copied"; }
+.body pre .copy:hover { opacity: 1; }
+@media (pointer: coarse) { .body pre .copy { opacity: .85; } }
 .choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .choices.files { flex-direction: column; gap: 0; }
 .file { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }

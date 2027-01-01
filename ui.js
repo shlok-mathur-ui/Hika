@@ -212,13 +212,35 @@ function setState(next, label = LABELS[next]) {
 }
 
 /* ---------- messages on screen ---------- */
+// Puts text on the clipboard, with a fallback for when the modern way is blocked.
+async function copyText(s) {
+  try { await navigator.clipboard.writeText(s); return true; }
+  catch {
+    const ta = make("textarea");
+    ta.value = s;
+    ta.style.cssText = "position:fixed;top:-1000px;opacity:0";
+    document.body.append(ta);
+    ta.select();
+    try { return document.execCommand("copy"); } catch { return false; }
+    finally { ta.remove(); }
+  }
+}
+
 // Builds text, `code`, **bold** and ``` blocks as DOM nodes, never as raw HTML.
 function render(el, text) {
   el.replaceChildren();
   text.split("```").forEach((part, i) => {
     if (i % 2) {
-      const pre = make("pre");
-      pre.append(make("code", "", part.replace(/^[\w+#.-]*\n/, "").replace(/\n$/, "")));
+      const pre = make("pre"), code = part.replace(/^[\w+#.-]*\n/, "").replace(/\n$/, "");
+      pre.append(make("code", "", code));
+      // An empty button labelled from CSS, so its word stays out of the spoken/streamed text.
+      const copy = make("button", "copy");
+      copy.type = "button";
+      copy.setAttribute("aria-label", "Copy code");
+      copy.addEventListener("click", async () => {
+        if (await copyText(code)) { copy.classList.add("done"); setTimeout(() => copy.classList.remove("done"), 1200); }
+      });
+      pre.append(copy);
       el.append(pre);
       return;
     }
