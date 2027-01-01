@@ -241,6 +241,48 @@ function fileView(text) {
   return box;
 }
 
+// A terminal: the command the person named, a yes/no before it runs, then its output live.
+function shellView(shell, body) {
+  const box = make("div", "terminal");
+  const head = make("div", "termhead", (shell.term || "Terminal 1") + " · " + (shell.cwd || "~"));
+  const line = make("div", "termcmd");
+  line.append(make("span", "prompt", "$"), make("span", "", " " + shell.command));
+  const out = make("pre", "termout");
+  box.append(head, line, out);
+  const run = trust => { box.querySelector(".termbtns")?.remove(); runTerminal(shell.token, trust, out, box, head); };
+  if (shell.trusted) {                                   // already trusted this session — just run it
+    run(false);
+  } else {
+    const btns = make("div", "termbtns");
+    const approve = make("button", "go", "Approve"), session = make("button", "", "For this session"),
+          deny = make("button", "", "Deny");
+    approve.type = session.type = deny.type = "button";
+    approve.addEventListener("click", () => run(false));
+    session.addEventListener("click", () => run(true));
+    deny.addEventListener("click", () => { btns.remove(); out.append(make("span", "dim", "(not run)")); });
+    btns.append(approve, session, deny);
+    box.append(btns);
+  }
+  body.append(box);
+  return box;
+}
+
+async function runTerminal(token, trust, out, box, head) {
+  box.classList.add("running");
+  try {
+    await readEvents(await post("/api/terminal", { token, trust }), ev => {
+      if (ev.term_start && head) head.textContent = (ev.term_start.term || "Terminal 1") + " · " + (ev.term_start.cwd || "~");
+      if (ev.term_line !== undefined) { out.append(document.createTextNode(ev.term_line + "\n")); toBottom(); }
+      if (ev.term_error) { out.append(make("span", "dim", ev.term_error + "\n")); }
+      if (ev.term_done) {
+        box.classList.add(ev.term_done.code === 0 ? "ok" : "bad");
+        if (head) head.textContent = (head.textContent.split(" · ")[0]) + " · " + (ev.term_done.cwd || "~");
+      }
+    });
+  } catch { out.append(make("span", "dim", "(the terminal stopped responding)\n")); }
+  finally { box.classList.remove("running"); toBottom(); }
+}
+
 // Builds text, `code`, **bold** and ``` blocks as DOM nodes, never as raw HTML.
 function render(el, text) {
   el.replaceChildren();
@@ -490,6 +532,7 @@ async function showAction(done) {
   const { el, body } = bubble(done.error ? "error" : "assistant", text);
   remember("assistant", text, { local: true, who: avatar().name });
   if (done.filetext) body.append(fileView(done.filetext));   // a file's contents, shown verbatim
+  if (done.shell) shellView(done.shell, body);               // a command to approve, then run live
   if (done.choices) {
     const box = choiceButtons(done);
     el.append(box);

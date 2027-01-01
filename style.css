@@ -136,6 +136,21 @@ main > * { width: 100%; max-width: 760px; margin: 0 auto; }
 @media (pointer: coarse) { .body .copy { opacity: .85; } }
 .choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .choices.files { flex-direction: column; gap: 0; }
+/* the terminal: a dark dock with a header, the command, its output, and a yes/no */
+.body .terminal { margin: 8px 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: light-dark(#10131c, #0a0d15); color: light-dark(#e6e9f2, #dfe3ef); }
+.body .terminal.ok { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
+.body .terminal.bad { border-color: var(--bad); }
+.body .termhead { padding: 6px 11px; font-size: 11.5px; font-weight: 600; color: light-dark(#aab2c8, #9aa3bb); background: rgb(255 255 255 / .04); border-bottom: 1px solid rgb(255 255 255 / .07); }
+.body .termcmd { padding: 9px 11px 3px; font: 13px/1.5 ui-monospace, monospace; word-break: break-word; }
+.body .termcmd .prompt { color: var(--accent); font-weight: 700; }
+.body .termout { margin: 0; padding: 3px 11px 10px; background: none; border-radius: 0; font: 12.5px/1.45 ui-monospace, monospace; white-space: pre-wrap; word-break: break-word; max-height: 50vh; overflow: auto; color: inherit; }
+.body .termout:empty { display: none; }
+.body .termout .dim { color: light-dark(#8b93a9, #7c849b); }
+.body .terminal.running .termhead::after { content: " · running…"; color: var(--accent); }
+.body .termbtns { display: flex; gap: 7px; padding: 8px 11px 10px; border-top: 1px solid rgb(255 255 255 / .07); }
+.body .termbtns button { padding: 5px 12px; border: 1px solid rgb(255 255 255 / .18); border-radius: 8px; background: rgb(255 255 255 / .06); color: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.body .termbtns button.go { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+
 .file { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
 .file div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .file small { display: block; color: var(--muted); }

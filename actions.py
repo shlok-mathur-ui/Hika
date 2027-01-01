@@ -32,6 +32,7 @@ import contacts
 import notes
 import digest
 import files
+import terminal
 import media
 import pictures
 import quick
@@ -47,7 +48,7 @@ HOME = Path.home()
 SETTINGS = HOME / ".local/share/jarvis/settings.json"
 PERMISSIONS = {"apps": "allow", "sites": "allow", "files": "allow", "controls": "allow",
                "windows": "allow", "cursor": "allow", "posts": "ask",
-               "watch": "allow"}
+               "watch": "allow", "shell": "ask"}
 LEVELS = ("allow", "ask", "off")
 # These are simply on or off: each already waits for the person, or touches nothing.
 SWITCHES = {"reminders": "Reminders and timers", "emails": "Writing email drafts",
@@ -57,7 +58,7 @@ LABELS = {"apps": "Opening apps", "sites": "Opening websites",
           "files": "Finding and opening files", "controls": "Volume, music and lock",
           "windows": "Arranging windows",
           "cursor": "Moving the cursor to show you things", "posts": "Posting to Discord or Telegram",
-          "watch": "Using your watch"}
+          "watch": "Using your watch", "shell": "Running terminal commands"}
 
 SITES = {
     "youtube": "https://www.youtube.com", "instagram": "https://www.instagram.com",
@@ -462,7 +463,7 @@ def _one(text: str) -> dict | None:
         return {"say": known}
     if plan := guide.lesson(text):
         return _do(("guide", plan, "cursor"))
-    return (_watch(text) or _stopwatch(text) or _remind(text) or _controls(text) or _discord(text) or _telegram(text) or _contact(text) or _note(text) or _file(text) or _summarize(text) or _email(text) or _side_by_side(text)
+    return (_watch(text) or _stopwatch(text) or _remind(text) or _controls(text) or _discord(text) or _telegram(text) or _contact(text) or _note(text) or _terminal(text) or _file(text) or _summarize(text) or _email(text) or _side_by_side(text)
             or _web_search(text) or _here(text) or _music(text) or _open(text) or _find(text) or _video(text))
 
 
@@ -668,6 +669,22 @@ def offer_write(path: str, content: str) -> dict:
                 if info["exists"] else f"Save {n} line{'' if n == 1 else 's'} to {info['label']}?")
     action = ("filewrite", (info["path"], content), "files", "yes")
     return {"say": question, "confirm": True, "choices": [_offer("Save", action)]}
+
+
+def _terminal(text: str) -> dict | None:
+    """A request to run a command the person named. Backticks, or the word terminal/shell,
+    is required, so 'run firefox' still opens the app and only a clear command comes here.
+    The command is never invented — it comes straight from what the person typed."""
+    text = text.strip()
+    for pattern in (
+            r"(?:please\s+)?run\s+`(?P<c>[^`]+)`",
+            r"(?:please\s+)?run\s+(?:the\s+)?command\s+(?P<c>.+)",
+            r"(?:please\s+)?run\s+(?P<c>.+?)\s+in\s+(?:the\s+|a\s+)?(?:terminal|shell|command\s*line)",
+            r"(?:in\s+(?:the\s+)?)?(?:terminal|shell|command\s*line)\s*[:,]\s*(?P<c>.+)"):
+        m = re.fullmatch(pattern, text, re.I)
+        if m and (command := m["c"].strip()):
+            return {"shell": {"command": command}}
+    return None
 
 
 def _contact(text: str) -> dict | None:

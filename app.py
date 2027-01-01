@@ -47,6 +47,7 @@ import contacts
 import notes
 import digest
 import files
+import terminal
 import thread
 import update
 import voice
@@ -466,7 +467,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(403, {"error": "forbidden"})
         jobs = {"/api/chat": self._chat, "/api/listen": self._listen,
                 "/api/speak": self._speak, "/api/speak/more": self._speak_more, "/api/act": self._act,
-                "/api/press": self._press, "/api/media": self._media,
+                "/api/press": self._press, "/api/media": self._media, "/api/terminal": self._terminal,
                 "/api/permission": self._permission,
                 "/api/hands": self._hands, "/api/thread": self._thread,
                 "/api/desktop": self._desktop, "/api/todos": self._todos,
@@ -610,7 +611,39 @@ class Handler(BaseHTTPRequestHandler):
             done = self._summarize(job, body, done)
         if done and (task := done.pop("file", None)):
             done = self._file(task, body, done)
+        if done and (task := done.pop("shell", None)):
+            done = self._shell(task, body, done)
         self._event(**(done or {"chat": True}))
+
+    def _shell(self, task: dict, body: dict, plain: dict) -> dict:
+        """Stage a command the person named and ask before running it. The command is
+        never run here — only a one-time token is handed back; the run happens, streaming,
+        on /api/terminal once the page sends that token (an approval)."""
+        try:
+            actions.need("shell")
+        except actions.ActionError as e:
+            return {"say": str(e)}
+        command = str(task.get("command", ""))
+        termid = terminal.current()
+        token = terminal.stage(termid, command)
+        return {"say": f"Run this in Terminal 1, in {terminal.folder(termid)}?",
+                "shell": {"command": command, "token": token, "term": "Terminal 1",
+                          "cwd": terminal.folder(termid), "trusted": terminal.trusted()}}
+
+    def _terminal(self, body: dict) -> None:
+        """Run an approved command, streaming its output. Reached only with a token the
+        page was given by _shell — so a command runs only after the person asked for it."""
+        try:
+            actions.need("shell")
+            termid, command = terminal.take(body.get("token"))
+            if body.get("trust"):
+                terminal.trust(True)
+            self._event(term_start={"command": command, "term": "Terminal 1",
+                                    "cwd": terminal.folder(termid)})
+            code = terminal.run(termid, command, lambda line: self._event(term_line=line))
+            self._event(term_done={"code": code, "cwd": terminal.folder(termid)})
+        except (terminal.TerminalError, actions.ActionError) as e:
+            self._event(term_error=str(e))
 
     def _file(self, task: dict, body: dict, plain: dict) -> dict:
         """Read a file into the chat, or offer to save the last reply to one. The
