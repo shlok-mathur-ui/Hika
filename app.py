@@ -354,12 +354,12 @@ def engine_chain(wanted: str) -> list[tuple[str, str]]:
                             "model, or switch to Online.")
         return [("local", model)]
     chain: list[tuple[str, str]] = []
-    if wanted != "online" and (own := keys.chosen())[0]:
+    if (own := keys.chosen())[0]:             # a key the person added comes first
         chain.append(own)
+    rest = [("online", ONLINE_MODEL)]
     if model := local_model():
-        chain.append(("local", model))
-    online = ("online", ONLINE_MODEL)
-    chain.insert(0, online) if wanted == "online" else chain.append(online)
+        rest.insert(1 if wanted == "online" else 0, ("local", model))
+    chain += rest
     seen: set = set()
     return [e for e in chain if not (e in seen or seen.add(e))]
 

@@ -28,10 +28,14 @@ class ChainTests(unittest.TestCase):
         self.assertEqual(self.order("auto", ("", ""), ""),
                          [("online", app.ONLINE_MODEL)])
 
-    def test_online_is_tried_first_when_asked(self):
-        chain = self.order("online", ("claude", "x"), "tiny")
-        self.assertEqual(chain[0], ("online", app.ONLINE_MODEL))
-        self.assertNotIn(("claude", "x"), chain)          # "online" means skip the key
+    def test_online_goes_before_local_when_asked(self):
+        self.assertEqual(self.order("online", ("", ""), "tiny"),
+                         [("online", app.ONLINE_MODEL), ("local", "tiny")])
+
+    def test_online_still_uses_the_persons_own_key_first(self):
+        """Settings names their app as the one that answers, so it must be."""
+        self.assertEqual(self.order("online", ("claude", "x"), "tiny"),
+                         [("claude", "x"), ("online", app.ONLINE_MODEL), ("local", "tiny")])
 
     def test_local_stays_private(self):
         self.assertEqual(self.order("local", ("claude", "x"), "tiny"), [("local", "tiny")])

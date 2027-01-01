@@ -881,9 +881,10 @@ function paint() {
   $("where").textContent = own ? own.name : online ? "Online AI" : info.local_model ? "Private AI" : "No local AI";
   $("where").parentElement.classList.toggle("on", !!own || online || !!info.local_model);
   chips();
-  $("enginenote").textContent = own ? `Chats go to ${own.name}, with your key. Change it under AI apps at the top.`
+  $("enginenote").textContent = own ? `Chats go to ${own.name}, with your key. If it can't answer, Hika uses ${info.local_model ? "your local model or " : ""}the free online service (Pollinations) and tells you. Change it under AI apps at the top.`
     : online
     ? "Chats go to Pollinations, a free online service. Leave out passwords and private details. Open and find requests stay on this computer."
+    : info.local_model && prefs.engine === "local" ? "Chats stay on this computer."
     : info.local_model ? "Chats stay on this computer \u2014 unless the local model can't answer, when Hika falls back to the free online service (Pollinations) and tells you."
     : "Start Ollama with a model, or choose Online.";
   const heard = info.languages[prefs.replies];
