@@ -250,12 +250,13 @@ function shellView(shell, body) {
   const out = make("pre", "termout");
   box.append(head, line, out);
   const run = trust => { box.querySelector(".termbtns")?.remove(); runTerminal(shell.token, trust, out, box, head); };
-  if (shell.trusted) {                                   // already trusted this session — just run it
+  if (shell.trusted) {                                   // this exact command was allowed in this folder
     run(false);
   } else {
     const btns = make("div", "termbtns");
-    const approve = make("button", "go", "Approve"), session = make("button", "", "For this session"),
+    const approve = make("button", "go", "Approve"), session = make("button", "", "Allow until Hika closes"),
           deny = make("button", "", "Deny");
+    session.title = "Only this exact command, in this folder";
     approve.type = session.type = deny.type = "button";
     approve.addEventListener("click", () => run(false));
     session.addEventListener("click", () => run(true));
@@ -267,8 +268,15 @@ function shellView(shell, body) {
   return box;
 }
 
+let commandRunning = false;
 async function runTerminal(token, trust, out, box, head) {
   box.classList.add("running");
+  const row = make("div", "termbtns"), stop = make("button", "", "Stop");
+  stop.type = "button";
+  stop.addEventListener("click", () => post("/api/terminal/stop").catch(() => {}));
+  row.append(stop);
+  box.append(row);
+  commandRunning = true;
   try {
     await readEvents(await post("/api/terminal", { token, trust }), ev => {
       if (ev.term_start && head) head.textContent = (ev.term_start.term || "Terminal 1") + " · " + (ev.term_start.cwd || "~");
@@ -280,7 +288,7 @@ async function runTerminal(token, trust, out, box, head) {
       }
     });
   } catch { out.append(make("span", "dim", "(the terminal stopped responding)\n")); }
-  finally { box.classList.remove("running"); toBottom(); }
+  finally { commandRunning = false; row.remove(); box.classList.remove("running"); toBottom(); }
 }
 
 // Builds text, `code`, **bold** and ``` blocks as DOM nodes, never as raw HTML.
@@ -908,7 +916,7 @@ async function takeUpdate({ page, restart }) {
   if (page === pageMark && !restart) return;
   const field = document.activeElement?.matches("input, textarea, select") && document.activeElement !== $("input");
   if (state !== "idle" || running || mic || speech || guiding || handRun || voiceMode || question || field
-    || studioBusy() || $("input").value.trim() || document.querySelector("dialog[open]")) return;
+    || studioBusy() || commandRunning || $("input").value.trim() || document.querySelector("dialog[open]")) return;
   updating = true;
   try {
     if (restart && (await ask("/api/restart")).ok) {
@@ -1092,7 +1100,7 @@ async function refresh() {
   $("city").value = prefs.place?.name || "";
   $("permissions").replaceChildren(...Object.entries(info.permission_labels).map(([key, label]) => {
     const row = make("label", "set", label), select = make("select");
-    options(select, [["allow", "Allow"], ["ask", "Ask every time"], ["off", "Off"]], info.permissions[key], async level => {
+    options(select, [...(key === "shell" ? [] : [["allow", "Allow"]]), ["ask", "Ask every time"], ["off", "Off"]], info.permissions[key], async level => {
       try { info.permissions = (await ask("/api/permission", { name: key, level })).permissions || info.permissions; } catch { /* shown below */ }
       select.value = info.permissions[key];     // always show what was really saved
     });

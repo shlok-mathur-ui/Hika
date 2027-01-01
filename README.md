@@ -48,6 +48,15 @@ summarizing a file or page sends that text, and a chat falls back to the online
 service if your local model can't answer (Hika tells you when it does). Permissions
 are in Settings.
 
+## The terminal
+
+Ask with the word terminal or with backticks, such as *run ls in the terminal*. Hika shows the
+exact command and its folder, and runs it only when you click **Approve**. **Allow until Hika
+closes** covers that one command in that one folder. **Stop** ends it, closing Hika does too, and
+nothing runs longer than two minutes. Commands run as you, so they can change or delete your
+files. The output is not sent to the AI. Turn the terminal off under *What Hika can do* in
+Settings.
+
 ## Music, windows, Discord and email
 
 Music comes from [Radio Browser](https://www.radio-browser.info), a free public list;

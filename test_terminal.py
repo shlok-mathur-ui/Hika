@@ -4,6 +4,7 @@ Every command here is harmless — echo, pwd, cd, false, a short sleep — and r
 throwaway temp folder, never anything that touches the person's real files.
 """
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -69,6 +70,62 @@ class Running(unittest.TestCase):
         self.assertTrue(any("stopped after" in ln for ln in lines))
 
 
+    def test_cd_sticks_after_exit_or_an_unfinished_line(self):
+        code, _ = self.go("cd sub; exit 3")
+        self.assertEqual((code, terminal.folder(self.tid).endswith("/sub")), (3, True))
+        _, lines = self.go("printf hi; cd ..")
+        self.assertEqual((lines, terminal.folder(self.tid).endswith("/sub")), (["hi"], False))
+
+    def test_output_cannot_choose_the_folder(self):
+        self.go("printf '\\036_cwd:/etc\\n'")
+        self.assertEqual(terminal._sessions[self.tid]["cwd"], Path(self.dir))
+
+    def test_it_ends_with_the_command_and_takes_the_rest_along(self):
+        start = time.time()
+        code, lines = self.go("(sleep 3; touch late) & echo started")
+        self.assertEqual((code, lines), (0, ["started"]))
+        self.assertLess(time.time() - start, 2.5)
+        time.sleep(max(0, 3.5 - (time.time() - start)))
+        self.assertFalse(Path(self.dir, "late").exists())
+
+    def test_it_never_waits_for_typing(self):
+        self.assertEqual(self.go("read x; echo got $x")[1], ["got"])
+
+    def test_a_line_without_end_comes_in_pieces(self):
+        with mock.patch.object(terminal, "OUTPUT_CAP", 20_000):
+            _, lines = self.go("head -c 5000000 /dev/zero | tr '\\0' a")
+        self.assertLessEqual(max(map(len, lines)), terminal.LINE)
+        self.assertIn("cut off", lines[-1])
+
+    def test_stop_ends_it(self):
+        threading.Timer(0.5, terminal.stop).start()
+        start = time.time()
+        code, lines = self.go("trap '' TERM; sleep 30; sleep 30")
+        self.assertEqual((code, lines), (130, ["[stopped]"]))
+        self.assertLess(time.time() - start, 5)
+        self.assertEqual(self.go("echo again"), (0, ["again"]))
+
+    def test_a_closed_page_ends_it(self):
+        def gone():
+            raise BrokenPipeError
+        start = time.time()
+        with self.assertRaises(BrokenPipeError):
+            terminal.run(self.tid, "sleep 30", print, gone)
+        self.assertLess(time.time() - start, 5)
+        self.assertFalse(terminal.busy())
+
+    def test_one_at_a_time(self):
+        seen = []
+        def second(_):
+            try:
+                terminal.run(self.tid, "echo two", seen.append)
+            except terminal.TerminalError as e:
+                seen.append(str(e))
+        terminal.run(self.tid, "echo one", second)
+        self.assertEqual(len(seen), 1)
+        self.assertIn("still running", seen[0])
+
+
 class Approval(unittest.TestCase):
     def test_token_runs_once(self):
         tok = terminal.stage("t_x", "echo hi")
@@ -83,12 +140,39 @@ class Approval(unittest.TestCase):
         with self.assertRaises(terminal.TerminalError):
             terminal.take(None)
 
-    def test_trust_toggles(self):
-        terminal.trust(False)
-        self.assertFalse(terminal.trusted())
-        terminal.trust(True)
-        self.assertTrue(terminal.trusted())
-        terminal.trust(False)
+    def test_an_old_approval_is_refused(self):
+        tok = terminal.stage("t_x", "echo hi")
+        with mock.patch.object(terminal, "APPROVAL", -1), self.assertRaisesRegex(terminal.TerminalError, "expired"):
+            terminal.take(tok)
+
+    def test_an_approval_is_only_for_the_folder_shown(self):
+        tid, other = terminal.open_session(), tempfile.mkdtemp()
+        tok = terminal.stage(tid, "rm *")
+        terminal._sessions[tid]["cwd"] = Path(other)
+        with self.assertRaisesRegex(terminal.TerminalError, "folder has changed"):
+            terminal.take(tok)
+
+    def test_allowing_covers_one_command_in_one_folder(self):
+        tid = terminal.open_session()
+        self.addCleanup(terminal._allowed.clear)
+        terminal.allow(tid, "ls")
+        self.assertTrue(terminal.allowed(tid, "ls"))
+        self.assertFalse(terminal.allowed(tid, "ls; rm x"))
+        terminal._sessions[tid]["cwd"] = Path(tempfile.mkdtemp())
+        self.assertFalse(terminal.allowed(tid, "ls"))
+
+    def test_disguised_commands_are_refused(self):
+        for sneaky in ("echo \u202ehi", "echo\u200b hi", "echo \x1b[8mhi", "echo hi\rls", "echo \0"):
+            with self.assertRaisesRegex(terminal.TerminalError, "hidden"):
+                terminal.stage("t_x", sneaky)
+        self.assertTrue(terminal.stage("t_x", "echo 'नमस्ते é'\nls"))
+
+    def test_shell_can_never_be_simply_allowed(self):
+        with self.assertRaises(actions.ActionError):
+            actions.set_permission("shell", "allow")
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(actions, "SETTINGS", Path(d, "s.json")):
+            actions.SETTINGS.write_text('{"permissions": {"shell": "allow"}}')
+            self.assertEqual(actions.permissions()["shell"], "ask")
 
     def test_home_folder_reads_nicely(self):
         tid = terminal.open_session()

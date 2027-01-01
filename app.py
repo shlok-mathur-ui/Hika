@@ -476,6 +476,7 @@ class Handler(BaseHTTPRequestHandler):
                 "/api/card": self._card, "/api/pictures": self._pictures}
         stops = {"/api/listen/finish": voice.listener.finish,
                  "/api/speak/stop": voice.speaker.stop,
+                 "/api/terminal/stop": terminal.stop,
                  "/api/hands/stop": hands.control.stop,
                  "/api/guide/stop": guide.guide.stop}
         if self.path in stops:
@@ -625,10 +626,13 @@ class Handler(BaseHTTPRequestHandler):
             return {"say": str(e)}
         command = str(task.get("command", ""))
         termid = terminal.current()
-        token = terminal.stage(termid, command)
+        try:
+            token = terminal.stage(termid, command)
+        except terminal.TerminalError as e:
+            return {"say": str(e)}
         return {"say": f"Run this in Terminal 1, in {terminal.folder(termid)}?",
                 "shell": {"command": command, "token": token, "term": "Terminal 1",
-                          "cwd": terminal.folder(termid), "trusted": terminal.trusted()}}
+                          "cwd": terminal.folder(termid), "trusted": terminal.allowed(termid, command)}}
 
     def _terminal(self, body: dict) -> None:
         """Run an approved command, streaming its output. Reached only with a token the
@@ -636,11 +640,12 @@ class Handler(BaseHTTPRequestHandler):
         try:
             actions.need("shell")
             termid, command = terminal.take(body.get("token"))
-            if body.get("trust"):
-                terminal.trust(True)
+            if body.get("trust") is True:
+                terminal.allow(termid, command)
             self._event(term_start={"command": command, "term": "Terminal 1",
                                     "cwd": terminal.folder(termid)})
-            code = terminal.run(termid, command, lambda line: self._event(term_line=line))
+            code = terminal.run(termid, command, lambda line: self._event(term_line=line),
+                                lambda: self._event(term_wait=True))     # fails once the page is gone
             self._event(term_done={"code": code, "cwd": terminal.folder(termid)})
         except (terminal.TerminalError, actions.ActionError) as e:
             self._event(term_error=str(e))
@@ -848,7 +853,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _restart(self, body: dict) -> None:
         """The page asks when nothing is going on. Only new, readable code is a reason to."""
-        ok = not radio.radio.playing() and update.ready()
+        ok = not radio.radio.playing() and not terminal.busy() and update.ready()
         self._event(ok=ok)
         if ok:
             threading.Timer(0.3, update.again.set).start()
@@ -945,6 +950,7 @@ def open_window(url: str) -> bool:
         return True
     GLib.timeout_add(500, look_for_update)
     Gtk.main()
+    terminal.stop()
     radio.radio.stop()
     hika.helper.close()
     card.board.close()
@@ -953,6 +959,7 @@ def open_window(url: str) -> bool:
 
 def start_again(server) -> None:
     """Become the new version of the app, in place."""
+    terminal.stop()
     if server:
         server.shutdown()
         server.server_close()
@@ -998,6 +1005,7 @@ def main() -> None:
             update.again.wait()
             start_again(server)
     except KeyboardInterrupt:
+        terminal.stop()
         print("\nBye!")
 
 

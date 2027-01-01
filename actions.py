@@ -50,6 +50,7 @@ PERMISSIONS = {"apps": "allow", "sites": "allow", "files": "allow", "controls": 
                "windows": "allow", "cursor": "allow", "posts": "ask",
                "watch": "allow", "shell": "ask"}
 LEVELS = ("allow", "ask", "off")
+ALWAYS_ASK = {"shell"}         # never simply allowed: each command needs its own yes
 # These are simply on or off: each already waits for the person, or touches nothing.
 SWITCHES = {"reminders": "Reminders and timers", "emails": "Writing email drafts",
             "lookup": "Looking things up online", "pictures": "Making pictures online", "mic": "Listening through the mic",
@@ -106,7 +107,7 @@ def permissions() -> dict:
     except (OSError, ValueError, AttributeError):
         saved = {}
     saved = saved if isinstance(saved, dict) else {}
-    return ({k: saved[k] if saved.get(k) in LEVELS else default for k, default in PERMISSIONS.items()}
+    return ({k: saved[k] if saved.get(k) in LEVELS and not (k in ALWAYS_ASK and saved[k] == "allow") else default for k, default in PERMISSIONS.items()}
             | {k: "off" if saved.get(k) == "off" else "allow" for k in SWITCHES})
 
 
@@ -118,7 +119,7 @@ def need(name: str) -> None:
 
 def set_permission(name, level) -> dict:
     if (name not in PERMISSIONS and name not in SWITCHES) or level not in LEVELS or (
-            name in SWITCHES and level == "ask"):
+            name in SWITCHES and level == "ask") or (name in ALWAYS_ASK and level == "allow"):
         raise ActionError("That permission does not exist.")
     new = permissions() | {name: level}
     SETTINGS.parent.mkdir(parents=True, exist_ok=True)
