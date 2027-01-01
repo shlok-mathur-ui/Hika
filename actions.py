@@ -31,6 +31,7 @@ import mail
 import contacts
 import notes
 import digest
+import files
 import media
 import pictures
 import quick
@@ -163,6 +164,12 @@ def _do(action: tuple) -> dict:
     level = permissions()[area]
     if level == "off":
         return {"say": f"{LABELS[area]} is turned off in Settings."}
+    if kind == "filewrite":
+        path, content = value
+        try:
+            return {"say": files.write(path, content)}
+        except files.FileError as e:
+            return {"say": str(e)}
     if kind == "guide":
         return _guide(value, area, level, approved)
     if kind == "watch":
@@ -455,7 +462,7 @@ def _one(text: str) -> dict | None:
         return {"say": known}
     if plan := guide.lesson(text):
         return _do(("guide", plan, "cursor"))
-    return (_watch(text) or _stopwatch(text) or _remind(text) or _controls(text) or _discord(text) or _telegram(text) or _contact(text) or _note(text) or _summarize(text) or _email(text) or _side_by_side(text)
+    return (_watch(text) or _stopwatch(text) or _remind(text) or _controls(text) or _discord(text) or _telegram(text) or _contact(text) or _note(text) or _file(text) or _summarize(text) or _email(text) or _side_by_side(text)
             or _web_search(text) or _here(text) or _music(text) or _open(text) or _find(text) or _video(text))
 
 
@@ -631,6 +638,36 @@ def _summarize(text: str) -> dict | None:
         label = re.split(r"[\\/]", target)[-1] or target
         return {"say": f"Reading {label}\u2026", "digest": {"source": target, "kind": "file", "label": label}}
     return None                       # "summarize the meeting" with no file/page: let the AI handle it
+
+
+_PATH = r"(?P<p>~?[\w./-]+\.\w{1,6})"          # a file path ending in an extension
+
+
+def _file(text: str) -> dict | None:
+    """Read a text file into the chat, or save the last reply to one (with a yes first).
+    The content for a save is the previous reply, which the app supplies — never invented."""
+    text = text.strip()
+    m = re.fullmatch(rf"(?:please\s+)?save\s+(?:that|this|it|your (?:reply|answer|code)|the code)\s+"
+                     rf"(?:as|to|into?)\s+(?:the\s+|my\s+|a\s+)?(?:file\s+)?{_PATH}", text, re.I)
+    if m:
+        return {"file": {"op": "write", "path": m["p"], "from": "prior"}}
+    m = re.fullmatch(rf"(?:please\s+)?(?:read|show me|show|display|cat|what'?s in)\s+"
+                     rf"(?:the\s+|my\s+)?(?:file\s+)?{_PATH}(?:\s+here)?", text, re.I)
+    if m:
+        return {"file": {"op": "read", "path": m["p"]}}
+    return None
+
+
+def offer_write(path: str, content: str) -> dict:
+    """Ask before saving a file. Raises files.FileError if the path or content is no good."""
+    if permissions()["files"] == "off":
+        return {"say": f"{LABELS['files']} is turned off in Settings."}
+    info = files.plan(path, content)
+    n = info["lines"]
+    question = (f"Replace {info['label']} ({n} line{'' if n == 1 else 's'})? This overwrites what's there."
+                if info["exists"] else f"Save {n} line{'' if n == 1 else 's'} to {info['label']}?")
+    action = ("filewrite", (info["path"], content), "files", "yes")
+    return {"say": question, "confirm": True, "choices": [_offer("Save", action)]}
 
 
 def _contact(text: str) -> dict | None:

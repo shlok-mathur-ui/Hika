@@ -46,6 +46,7 @@ import telegram
 import contacts
 import notes
 import digest
+import files
 import thread
 import update
 import voice
@@ -607,7 +608,23 @@ class Handler(BaseHTTPRequestHandler):
             done = self._write_email(wish, body, done)
         if done and (job := done.pop("digest", None)):
             done = self._summarize(job, body, done)
+        if done and (task := done.pop("file", None)):
+            done = self._file(task, body, done)
         self._event(**(done or {"chat": True}))
+
+    def _file(self, task: dict, body: dict, plain: dict) -> dict:
+        """Read a file into the chat, or offer to save the last reply to one. The
+        content for a save is the previous reply the page sends, never invented here."""
+        try:
+            if task["op"] == "read":
+                label, text = files.show(task["path"])
+                return {"say": f"{label}\n\n```\n{text}\n```", "quiet": True}
+            content = task.get("text")
+            if content is None:                      # "save that as …": the previous reply
+                content = files.code_only(str(body.get("prior", "")))
+            return actions.offer_write(task["path"], content)
+        except files.FileError as e:
+            return {"say": str(e)}
 
     def _summarize(self, job: dict, body: dict, plain: dict) -> dict:
         """Read the page/file here, then let the AI write a faithful summary."""

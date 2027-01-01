@@ -534,7 +534,9 @@ async function act(text) {
   const { signal } = running;
   setBusy(true);
   let done;
-  try { done = await ask("/api/act", { text, engine: prefs.engine, language: prefs.replies, place: prefs.place }, signal); }
+  // The last real reply, so "save that as …" can keep the code Hika just wrote.
+  const prior = (messages.filter(m => m.role === "assistant" && !m.local).at(-1)?.content || "").slice(0, 100000);
+  try { done = await ask("/api/act", { text, prior, engine: prefs.engine, language: prefs.replies, place: prefs.place }, signal); }
   catch { done = signal.aborted ? { say: "Stopped." } : { chat: true }; }
   running = null;
   setBusy(false);
